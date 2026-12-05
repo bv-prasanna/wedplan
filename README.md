@@ -47,6 +47,6 @@ The security review compares WedFlow against the implementation and test pattern
 
 ## Remaining gaps and release constraints
 
-Email verification, privileged MFA/step-up, refresh-token rotation, global business-API rate limiting, tamper-evident audit, vendor payouts, planner collaboration, quote versioning, guest seating/dietary workflows and advanced support/analytics remain incomplete. No SAST/DAST/SCA or penetration test has been executed. Per-email failed-login lockout can be abused to temporarily lock a target account and needs operational monitoring.
+Email verification, privileged MFA/step-up, refresh-token rotation, global business-API rate limiting, tamper-evident audit, vendor payouts, planner collaboration, quote versioning, guest seating/dietary workflows and advanced support/analytics remain incomplete. A manual CodeQL workflow is available but has not been run; no SCA/DAST or penetration test has been executed. Per-email failed-login lockout can be abused to temporarily lock a target account and needs operational monitoring.
 
 The GitHub Actions workflow is manual-only to control CI minutes. It provisions PostgreSQL 16 and runs Node checks, Maven/JUnit and JaCoCo. A successful run is not yet verified for this review branch.
