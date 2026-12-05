@@ -538,7 +538,7 @@ Introduced by [`V7__razorpay.sql`](../../backend/src/main/resources/db/migration
 
 | Table | Key fields | Purpose / data classification |
 |---|---|---|
-| `auth_client_rate_limits` | `route_key`, `client_hash CHAR(64)`, `window_started_at`, `request_count`, `blocked_until` | Fixed-window auth throttling; stores only SHA-256 address digests, never raw IPs |
+| `auth_client_rate_limits` | `route_key`, `client_hash CHAR(64)`, `window_started_at`, `request_count`, `blocked_until` | Rolling-window auth throttling; stores only SHA-256 address digests, never raw IPs |
 | `auth_action_tokens` | `user_id`, `token_hash CHAR(64)`, `purpose`, `expires_at`, `used_at` | Short-lived password-reset token hashes; raw token is sent asynchronously and is not persisted |
 | `auth_recovery_requests` | `email_hash CHAR(64)`, `window_started_at`, `request_count`, `blocked_until` | Per-email reset throttling without storing email in this table |
 
