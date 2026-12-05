@@ -3,6 +3,7 @@ package com.wedflow.payment;
 import com.wedflow.security.SecurityConfig;
 import org.springframework.http.HttpStatus;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
@@ -13,6 +14,7 @@ import java.util.List;
 import java.util.UUID;
 
 /** Finance-only support queues: never expose arbitrary customer PII. */
+@PreAuthorize("hasAnyRole('ADMIN','SUPER_ADMIN')")
 @RestController
 @RequestMapping("/api/v1/admin")
 public class AdminRefundQueueController {
