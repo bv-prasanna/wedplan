@@ -3,6 +3,9 @@ import com.wedflow.security.SecurityConfig;
 import com.wedflow.security.SessionTokenService;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import org.springframework.http.MediaType;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -20,21 +23,26 @@ class AccountSessionIntegrationTest {
   @Autowired JdbcTemplate db;
   @Autowired PasswordEncoder encoder;
   @Autowired SessionTokenService tokens;
+  @Autowired ObjectMapper mapper;
   @Test void refreshRotationAndReplayRevokesTheWholeSessionFamily() {
     UUID user=UUID.randomUUID();
     String email="refresh-"+user+"@example.com";
     db.update("INSERT INTO app_users(id,email,password_hash,role,email_verified_at) VALUES(?,?,?,'CUSTOMER',CURRENT_TIMESTAMP)",user,email,encoder.encode("Refresh-Test-Password-2026!"));
     try {
       var original=tokens.issueSession(user,15,14,false);
-      var rotated=tokens.rotate(original.refreshToken(),15,14);
-      assertNotNull(rotated);
-      assertNotEquals(original.refreshToken(),rotated.refreshToken());
-      mvc.perform(get("/api/v1/account/sessions").header("Authorization","Bearer "+rotated.accessToken()))
+      JsonNode rotated=mapper.readTree(mvc.perform(post("/api/v1/auth/refresh")
+          .contentType(MediaType.APPLICATION_JSON)
+          .content(mapper.writeValueAsString(java.util.Map.of("refreshToken",original.refreshToken()))))
+          .andExpect(status().isOk()).andReturn().getResponse().getContentAsString());
+      String accessToken=rotated.path("accessToken").asText(),refreshToken=rotated.path("refreshToken").asText();
+      assertFalse(refreshToken.isBlank());assertNotEquals(original.refreshToken(),refreshToken);
+      mvc.perform(get("/api/v1/account/sessions").header("Authorization","Bearer "+accessToken))
           .andExpect(status().isOk()).andExpect(jsonPath("$.length()").value(1));
-      assertNull(tokens.rotate(original.refreshToken(),15,14));
-      org.springframework.test.web.servlet.MvcResult response=mvc.perform(get("/api/v1/account/me")
-          .header("Authorization","Bearer "+rotated.accessToken())).andReturn();
-      assertEquals(401,response.getResponse().getStatus());
+      mvc.perform(post("/api/v1/auth/refresh").contentType(MediaType.APPLICATION_JSON)
+          .content(mapper.writeValueAsString(java.util.Map.of("refreshToken",original.refreshToken()))))
+          .andExpect(status().isUnauthorized());
+      mvc.perform(get("/api/v1/account/me").header("Authorization","Bearer "+accessToken))
+          .andExpect(status().isUnauthorized());
     } finally {
       db.update("DELETE FROM auth_refresh_tokens WHERE user_id=?",user);
       db.update("DELETE FROM auth_tokens WHERE user_id=?",user);

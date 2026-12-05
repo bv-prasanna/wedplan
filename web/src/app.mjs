@@ -89,6 +89,7 @@ async function api(path,{method="GET",body}={}){
   let result=null;
   if(response.status!==204)result=await response.json().catch(()=>null);
   if(!response.ok){
+    if(response.status===401&&path==="/auth/login")clearSessionTokens();
     if(response.status===401&&!excludedFromRefresh)clearSessionTokens();
     throw parseApiError(response.status,result,response.headers.get("X-Request-ID"));
   }
