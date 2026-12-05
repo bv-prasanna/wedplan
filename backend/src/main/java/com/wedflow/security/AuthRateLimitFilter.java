@@ -46,7 +46,7 @@ public class AuthRateLimitFilter extends OncePerRequestFilter {
           THEN auth_client_rate_limits.blocked_until
           WHEN auth_client_rate_limits.window_started_at < CURRENT_TIMESTAMP - INTERVAL '1 minute'
           THEN NULL
-          WHEN auth_client_rate_limits.request_count+1 >= ?
+          WHEN auth_client_rate_limits.request_count+1 > ?
           THEN CURRENT_TIMESTAMP + INTERVAL '1 minute'
           ELSE auth_client_rate_limits.blocked_until END
       RETURNING (blocked_until IS NOT NULL AND blocked_until > CURRENT_TIMESTAMP)
