@@ -36,6 +36,6 @@ Refer to [architecture](SYSTEM_ARCHITECTURE.md), [ER model](ER_FULL_DOMAIN.md), 
 - API request bodies are capped at 1 MiB including chunked bodies; request headers at 16 KiB.
 - Request/correlation IDs, security event logs, 401/403 no-store problem responses, browser CSP/HSTS and health probes.
 - V13 stores hashed auth client rate-limit windows; V14 stores hashed recovery action tokens and email hashes.
-- No email verification, privileged MFA, refresh-token rotation, global business-API throttling, tamper-evident audit, SAST/DAST/SCA run or penetration test yet.
+- No email verification, privileged MFA, refresh-token rotation, global business-API throttling or tamper-evident audit yet. A manual CodeQL workflow exists but has not been run; no SCA/DAST or penetration test has been executed.
 
 [BuildPro baseline](SECURITY-BASELINE-BUILDPRO.md) · [Remediation matrix](SECURITY-REMEDIATION-MATRIX.md) · [Security tests](SECURITY-TEST-MATRIX.md).
