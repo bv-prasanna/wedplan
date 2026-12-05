@@ -14,6 +14,7 @@ import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.HttpMethod;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.config.annotation.method.configuration.EnableMethodSecurity;
@@ -137,9 +138,10 @@ public class SecurityConfig {
                   "requestId", requestId));
             }))
         .authorizeHttpRequests(a -> a
-            .requestMatchers("/api/v1/auth/register", "/api/v1/auth/login",
+            .requestMatchers(HttpMethod.POST, "/api/v1/auth/register", "/api/v1/auth/login",
                 "/api/v1/auth/password-reset/request", "/api/v1/auth/password-reset/confirm",
-                "/api/v1/vendors", "/actuator/health/**", "/api/v1/razorpay/webhook").permitAll()
+                "/api/v1/razorpay/webhook").permitAll()
+            .requestMatchers(HttpMethod.GET, "/api/v1/vendors", "/actuator/health/**").permitAll()
             .anyRequest().authenticated())
         .addFilterBefore(rateLimit, UsernamePasswordAuthenticationFilter.class)
         .addFilterAfter(bearer, AuthRateLimitFilter.class)
