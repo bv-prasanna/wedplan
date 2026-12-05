@@ -12,7 +12,7 @@
 - [ ] Password reset is generic for known/unknown email, email delivery works, tokens expire after 20 minutes, replay is denied, and all previous sessions are revoked.
 - [ ] Bootstrap secrets are supplied once through secret manager and removed; no public admin registration.
 - [ ] Exact production WEDFLOW_ALLOWED_ORIGINS; exact API host added to browser CSP connect-src; test real CORS preflight.
-- [ ] Reverse proxy strips client-supplied forwarded headers and enforces HTTPS, body/header size limits and safe host forwarding.
+- [ ] Backend forward-header processing is disabled. Reverse proxy strips client-supplied forwarded headers, injects its own X-Forwarded-For chain, is configured as a trusted immediate peer, terminates HTTPS, sets HSTS and enforces body/header limits.
 - [ ] Request/correlation IDs, safe 400/401/403/404/405/409/413/415/429/500 errors and security logs verified without PII/secrets.
 - [ ] Razorpay test-mode checkout, signed capture/failure, duplicate/replayed webhook, refund queue, timeout and manual reconciliation pass.
 - [ ] Full page-by-page UI, mobile, keyboard, screen-reader and payment-state UAT signed.
