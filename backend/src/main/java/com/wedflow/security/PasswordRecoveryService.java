@@ -1,6 +1,5 @@
 package com.wedflow.security;
 
-import com.wedflow.notification.SchedulingConfig;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -29,18 +28,19 @@ public class PasswordRecoveryService {
   private static final Logger LOG = LoggerFactory.getLogger(PasswordRecoveryService.class);
   private static final String THROTTLE = """
       INSERT INTO auth_recovery_requests(email_hash,window_started_at,request_count,blocked_until)
-      VALUES (?,date_trunc('hour',CURRENT_TIMESTAMP),1,NULL)
+      VALUES (?,CURRENT_TIMESTAMP,1,NULL)
       ON CONFLICT(email_hash) DO UPDATE SET
         request_count=CASE
-          WHEN auth_recovery_requests.window_started_at < date_trunc('hour',CURRENT_TIMESTAMP)
+          WHEN auth_recovery_requests.window_started_at < CURRENT_TIMESTAMP - INTERVAL '1 hour'
           THEN 1 ELSE auth_recovery_requests.request_count+1 END,
         window_started_at=CASE
-          WHEN auth_recovery_requests.window_started_at < date_trunc('hour',CURRENT_TIMESTAMP)
-          THEN date_trunc('hour',CURRENT_TIMESTAMP)
-          ELSE auth_recovery_requests.window_started_at END,
+          WHEN auth_recovery_requests.window_started_at < CURRENT_TIMESTAMP - INTERVAL '1 hour'
+          THEN CURRENT_TIMESTAMP ELSE auth_recovery_requests.window_started_at END,
         blocked_until=CASE
-          WHEN auth_recovery_requests.window_started_at < date_trunc('hour',CURRENT_TIMESTAMP)
+          WHEN auth_recovery_requests.window_started_at < CURRENT_TIMESTAMP - INTERVAL '1 hour'
           THEN NULL
+          WHEN auth_recovery_requests.blocked_until > CURRENT_TIMESTAMP
+          THEN auth_recovery_requests.blocked_until
           WHEN auth_recovery_requests.request_count+1 > 3
           THEN CURRENT_TIMESTAMP + INTERVAL '1 hour'
           ELSE auth_recovery_requests.blocked_until END
