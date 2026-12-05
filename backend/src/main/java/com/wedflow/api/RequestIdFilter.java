@@ -19,6 +19,8 @@ public class RequestIdFilter extends OncePerRequestFilter {
   String id=UUID.randomUUID().toString();
   request.setAttribute("requestId",id);
   response.setHeader("X-Request-ID",id);
+  // Keep BuildPro-compatible correlation header for cross-service tracing.
+  response.setHeader("X-Correlation-ID",id);
   MDC.put("requestId",id);
   try{chain.doFilter(request,response);}finally{MDC.remove("requestId");}
  }
