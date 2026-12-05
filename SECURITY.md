@@ -23,3 +23,8 @@ The maintainer will acknowledge a private report, assess severity and affected r
 ## Deployment security
 
 Never commit production secrets. Use HTTPS, exact CORS origins, trusted proxy configuration, restricted database credentials, backups, and the security gates in [the remediation matrix](docs/architecture-kt/SECURITY-REMEDIATION-MATRIX.md). A source-level control is not a substitute for production configuration or independent security testing.
+
+
+## Maintainer repository settings
+
+For this public repository, enable GitHub secret scanning and push protection, Dependabot alerts/security updates, and private vulnerability reporting under the repository security settings. The manual CodeQL workflow is available under Actions and must be run deliberately; a workflow file alone is not a scan result.
