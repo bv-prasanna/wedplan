@@ -19,7 +19,7 @@ public class AuditEventService {
   public record Integrity(boolean valid,long verifiedEvents,long headSequence,String headHash){}
   private record Head(long sequence,String hash){}
   private record ChainRow(long sequence,String previousHash,String eventHash,String payload){}
-  public void record(UUID actor,String action,UUID subject,EventLocation location){record(actor,action,subject,location,null,null);}
+  @Transactional public void record(UUID actor,String action,UUID subject,EventLocation location){record(actor,action,subject,location,null,null);}
   @Transactional public void record(UUID actor,String action,UUID subject,EventLocation location,Integer status,String requestId){
     EventLocation geo=location==null?EventLocation.unavailable("NOT_PROVIDED"):location;
     UUID id=UUID.randomUUID();OffsetDateTime created=OffsetDateTime.now(ZoneOffset.UTC).truncatedTo(ChronoUnit.MICROS);

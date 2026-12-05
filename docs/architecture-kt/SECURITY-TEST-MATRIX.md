@@ -61,3 +61,11 @@ The manual GitHub workflow provisions PostgreSQL 16 and runs Flyway through appl
 | AUTH-10 | session lifecycle | sessions are listed and an owned session or all other sessions can be revoked | cross-user session ID cannot be revoked; 30-minute idle token and expired token denied | BearerFilterTest; account-session integration tests pending | P0 |
 | SEC-06 | global API quotas | read/write route buckets enforce configured per-client quotas | over-limit returns 429/Retry-After; DB outage fails closed with 503; OPTIONS/auth/webhook bypass documented filters | ApiRateLimitFilterTest | P0 |
 | AUDIT-02 | hash-chain integrity | appended audit events extend the previous hash and head sequence | altered/deleted/reordered event is detected; legacy rows remain explicitly unverified | AuditIntegrityController; PostgreSQL tamper test pending | P0 |
+
+
+## PostgreSQL integration coverage added
+
+| ID | Workflow | Assertion | Test |
+|---|---|---|---|
+| AUDIT-03 | audit-chain integrity | A newly appended event extends the head; a modified canonical payload is detected and the test transaction rolls back | AuditChainIntegrationTest |
+| AUTH-11 | session lifecycle | A user can list sessions, revoke other sessions and cannot revoke another user's session by ID | AccountSessionIntegrationTest |

@@ -24,7 +24,7 @@ import java.util.stream.Collectors;
 /**
  * PostgreSQL-backed authentication endpoint throttling.
  *
- * Only POST login, registration and password-recovery routes are limited. The remote address is used unless
+ * POST login, registration, recovery, email-verification, MFA and administrator MFA-enrollment routes are limited. The remote address is used unless
  * the immediate peer is explicitly trusted; X-Forwarded-For is never trusted
  * merely because a client supplied it. Only a SHA-256 digest is persisted.
  */
@@ -84,7 +84,9 @@ public class AuthRateLimitFilter extends OncePerRequestFilter {
         || "/api/v1/auth/email-verification/request".equals(path)
         || "/api/v1/auth/email-verification/confirm".equals(path)
         || "/api/v1/auth/mfa/verify".equals(path)
-        || "/api/v1/auth/mfa/step-up".equals(path));
+        || "/api/v1/auth/mfa/step-up".equals(path)
+        || "/api/v1/account/mfa/enroll".equals(path)
+        || "/api/v1/account/mfa/confirm".equals(path));
   }
 
   String clientAddress(HttpServletRequest request) {
