@@ -35,6 +35,8 @@ class AccountSessionIntegrationTest {
           .andExpect(status().isOk()).andReturn().getResponse().getContentAsString());
       String accessToken=rotated.path("accessToken").asText(),refreshToken=rotated.path("refreshToken").asText();
       assertFalse(refreshToken.isBlank());assertNotEquals(original.refreshToken(),refreshToken);
+      mvc.perform(get("/api/v1/account/me").header("Authorization","Bearer "+original.refreshToken()))
+          .andExpect(status().isUnauthorized());
       mvc.perform(get("/api/v1/account/sessions").header("Authorization","Bearer "+accessToken))
           .andExpect(status().isOk()).andExpect(jsonPath("$.length()").value(1));
       mvc.perform(get("/api/v1/account/me").header("Authorization","Bearer "+original.accessToken()))

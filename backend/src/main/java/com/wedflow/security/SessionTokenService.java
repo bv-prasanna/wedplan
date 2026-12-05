@@ -25,7 +25,7 @@ public class SessionTokenService {
   public SessionTokenService(JdbcTemplate db){this.db=db;}
 
   public IssuedToken issue(UUID userId,String tokenKind,long ttlMinutes,boolean mfaVerified){
-    if(ttlMinutes<1||ttlMinutes>1440||!Set.of("ACCESS","MFA_CHALLENGE","MFA_SETUP").contains(tokenKind))
+    if(ttlMinutes<1||ttlMinutes>15||!Set.of("MFA_CHALLENGE","MFA_SETUP").contains(tokenKind))
       throw new IllegalArgumentException("Invalid session token parameters");
     Instant now=Instant.now().truncatedTo(ChronoUnit.MICROS);
     String token=randomToken();

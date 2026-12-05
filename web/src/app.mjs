@@ -33,6 +33,9 @@ function persistTokens(accessToken,refreshToken){
 function clearSessionTokens(){
   persistTokens("","");
   store.me=null;
+  store.weddings=[];
+  store.weddingId="";
+  sessionStorage.removeItem("wedflow_wedding");
 }
 let refreshInFlight=null;
 async function refreshSession(){
