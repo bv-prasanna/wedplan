@@ -3,7 +3,6 @@ ALTER TABLE auth_tokens ADD COLUMN IF NOT EXISTS family_id UUID;
 ALTER TABLE auth_tokens ADD COLUMN IF NOT EXISTS revoked_at TIMESTAMPTZ;
 -- Force pre-V18 access tokens to reauthenticate into a managed session family.
 UPDATE auth_tokens SET revoked_at=CURRENT_TIMESTAMP WHERE family_id IS NULL AND revoked_at IS NULL;
-ALTER TABLE auth_tokens ADD COLUMN IF NOT EXISTS revoked_at TIMESTAMPTZ;
 CREATE INDEX IF NOT EXISTS idx_auth_tokens_family_active ON auth_tokens(family_id,revoked_at) WHERE family_id IS NOT NULL;
 CREATE TABLE IF NOT EXISTS auth_refresh_tokens (
   id UUID PRIMARY KEY,

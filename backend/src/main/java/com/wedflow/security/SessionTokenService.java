@@ -41,9 +41,16 @@ public class SessionTokenService {
   public IssuedSession issueSession(UUID userId,long accessTtlMinutes,int refreshTtlDays,boolean mfaVerified){
     validateTtls(accessTtlMinutes,refreshTtlDays);
     Instant now=Instant.now().truncatedTo(ChronoUnit.MICROS);
-    String role=db.queryForObject("SELECT role FROM app_users WHERE id=?",String.class,userId);
+    List<UserState> states=db.query("""
+        SELECT u.role,u.email_verified_at,
+          EXISTS(SELECT 1 FROM user_mfa m WHERE m.user_id=u.id AND m.enabled_at IS NOT NULL) AS mfa_enabled
+        FROM app_users u WHERE u.id=?
+        """,(rs,n)->new UserState(rs.getString("role"),rs.getTimestamp("email_verified_at"),rs.getBoolean("mfa_enabled")),userId);
+    if(states.isEmpty()||states.get(0).emailVerifiedAt()==null)throw new IllegalArgumentException("Verified account is required for session issuance");
+    UserState state=states.get(0);String role=state.role();
     boolean administrator="ADMIN".equals(role)||"SUPER_ADMIN".equals(role);
-    if(administrator!=mfaVerified)throw new IllegalArgumentException("Privileged session issuance requires completed MFA");
+    if(administrator!=mfaVerified||(administrator&&!state.mfaEnabled()))
+      throw new IllegalArgumentException("Privileged session issuance requires completed MFA");
     UUID family=UUID.randomUUID();
     Instant familyExpires=now.plus(Duration.ofDays(30));
     String access=createAccess(userId,family,accessTtlMinutes,mfaVerified,now);
