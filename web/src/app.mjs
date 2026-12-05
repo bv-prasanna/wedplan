@@ -254,8 +254,7 @@ async function registerOrLogin() {
     root.innerHTML = `<div class="login-page"><section class="login-art"><div class="brand"><span class="brand-icon">W</span><div><div class="brand-name">WedFlow</div><div class="brand-caption">Every detail, beautifully</div></div></div><div><span class="eyebrow" style="color:#ecd0c9">Additional verification</span><h1>Your administrator account needs one more check.</h1><p>Use your authenticator code or a one-time recovery code.</p></div></section><section class="login-content"><div class="login-box"><div class="eyebrow">Verify identity</div><h2>Enter your security code</h2><form id="mfa-challenge-form"><div class="field"><label for="mfa-challenge-code">Authenticator or recovery code</label><input id="mfa-challenge-code" name="code" inputmode="text" autocomplete="one-time-code" minlength="6" maxlength="24" required></div><div class="form-actions">${button("Verify and continue")}</div></form></div></section></div>`;
     form("mfa-challenge-form",async values=>{
       const result=await api("/auth/mfa/verify",{method:"POST",body:values});
-      store.token=result.accessToken;
-      sessionStorage.setItem("wedflow_token",store.token);
+      persistTokens(result.accessToken,result.refreshToken);
       store.me=await api("/account/me");
       await loadWeddings();
       location.hash="#/overview";await navigate();
