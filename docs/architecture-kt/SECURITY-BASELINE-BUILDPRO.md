@@ -29,7 +29,7 @@ BuildPro's current backend CI uses PostgreSQL 17 Alpine, Java 21 and Maven. The 
 |---|---|---|
 | JWT authentication filter | Opaque 256-bit random bearer token, SHA-256 hash stored in PostgreSQL, user/role joined on every request | Keep opaque tokens: server-side revocation and logout-all are useful; JWT is not required for parity |
 | Role authorities + method security | DB-loaded `ROLE_*` authorities, `@EnableMethodSecurity`, `@PreAuthorize` on administrator and finance operations | Existing SQL owner checks remain as a second authorization layer |
-| In-memory IP rate limit | PostgreSQL-backed per-IP/per-route fixed-window limit, hashed client address, trusted-proxy parsing | Persistent across application instances; fail closed with 503 if the limiter table is unavailable |
+| In-memory IP rate limit | PostgreSQL-backed per-IP/per-route rolling-window limit, hashed client address, trusted-proxy parsing | Persistent across application instances; fail closed with 503 if the limiter table is unavailable |
 | Password recovery | One-time random email reset token; only SHA-256 hash stored; 20-minute expiry; single use; revokes all active sessions | No raw reset token is stored in the database |
 | 401/403 + correlation | Problem JSON, `X-Request-ID`, `X-Correlation-ID`, `Cache-Control: no-store`, `WWW-Authenticate: Bearer` for 401 | Both reference headers contain a server-generated UUID |
 | Rate-limit negative tests | Proxy spoofing, nearest untrusted hop, 429/Retry-After, fail-closed storage, invalid config tests | PostgreSQL implementation instead of process-local map |
