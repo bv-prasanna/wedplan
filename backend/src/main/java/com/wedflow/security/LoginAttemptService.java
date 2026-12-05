@@ -3,6 +3,7 @@ package com.wedflow.security;
 import org.springframework.http.HttpStatus;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
+import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.web.server.ResponseStatusException;
 import java.time.Instant;
 import java.util.Locale;
@@ -30,4 +31,9 @@ public class LoginAttemptService {
    """,key(email));
  }
  public void succeeded(String email){db.update("DELETE FROM auth_login_attempts WHERE email_hash=?",key(email));}
+ @Scheduled(fixedDelayString="${WEDFLOW_AUTH_STATE_CLEANUP_MS:3600000}")
+ public void cleanupExpiredAuthenticationState(){
+  db.update("DELETE FROM auth_tokens WHERE expires_at<CURRENT_TIMESTAMP - INTERVAL '1 day'");
+  db.update("DELETE FROM auth_login_attempts WHERE window_started_at<CURRENT_TIMESTAMP - INTERVAL '2 days' AND (blocked_until IS NULL OR blocked_until<CURRENT_TIMESTAMP - INTERVAL '1 day')");
+ }
 }
