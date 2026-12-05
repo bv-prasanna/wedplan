@@ -45,3 +45,14 @@ CI is [manual GitHub Actions](../../.github/workflows/manual-backend-verify.yml)
 **UAT/production: BLOCKED.** In particular, production payment/refund reconciliation, real PostgreSQL integration tests, security/role testing, complete planner workflows, account recovery/email verification, SMS integration, browser accessibility/visual UAT, backup restoration and actual hosting settings remain unverified or incomplete.
 
 The administrator account may be provisioned **once** with `WEDFLOW_BOOTSTRAP_ADMIN_EMAIL` and `WEDFLOW_BOOTSTRAP_ADMIN_PASSWORD` (strong, 16–128 characters) as controlled runtime secrets. Remove them after successful bootstrapping. No public admin sign-up or auto-password reset is provided.
+
+
+## Security handover (5 December 2026)
+
+- [BuildPro security baseline comparison](SECURITY-BASELINE-BUILDPRO.md)
+- [OWASP ASVS security remediation matrix](SECURITY-REMEDIATION-MATRIX.md)
+- [Security regression and negative-test matrix](SECURITY-TEST-MATRIX.md)
+- [Repository vulnerability disclosure policy](../../SECURITY.md)
+- [Monthly dependency update policy](../../.github/dependabot.yml)
+
+Current Flyway source count is **14 (V1–V14)**. The security branch has not yet completed its PostgreSQL-backed Maven workflow, JaCoCo report or browser/provider UAT.
