@@ -46,4 +46,4 @@ Razorpay callbacks are HMAC-verified and event-id deduplicated. Refunds require 
 
 ## CI
 
-The manual verification workflow is dispatch-only to control CI minutes. It provisions PostgreSQL 16 and runs Node checks, Maven verify and JaCoCo. No successful run is yet verified for the current review branch.
+The backend verification and CodeQL security-analysis workflows are dispatch-only to control CI minutes. It provisions PostgreSQL 16 and runs Node checks, Maven verify and JaCoCo. No successful run is yet verified for the current review branch.
