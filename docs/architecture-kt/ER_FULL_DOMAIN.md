@@ -1,6 +1,6 @@
 # WedFlow — full logical ER diagrams, schema and data ownership
 
-**Verified against repository SQL V1–V12, not against a deployed physical database.** The diagrams represent declared references and important columns, not every implicit business invariant. All financial amounts are integer paise. Review `flyway_schema_history` and `pg_dump --schema-only` to establish production physical schema.
+**Verified against repository SQL V1–V14, not against a deployed physical database.** The diagrams represent declared references and important columns, not every implicit business invariant. All financial amounts are integer paise. Review `flyway_schema_history` and `pg_dump --schema-only` to establish production physical schema.
 
 ## Identity and wedding planning
 
@@ -270,3 +270,38 @@ erDiagram
 ## Source of truth
 
 `backend/src/main/resources/db/migration/V1__initial.sql` through `V12__notification_delivery_recovery.sql`, supplemented by actual target Flyway checksums and read-only `pg_dump --schema-only`. For an operator-checked schema export use [guarded migration tool](migrate-safe.sh) in `export-schema` mode. No migration has been applied by this documentation update.
+
+
+## Security schema entities added by V13–V14
+
+These entities extend the primary domain ER diagram. Rate-limit tables deliberately store hashes, not raw IP addresses or email addresses.
+
+    erDiagram
+      APP_USERS ||--o{ AUTH_ACTION_TOKENS : owns_reset_token_hashes
+      AUTH_CLIENT_RATE_LIMITS {
+        VARCHAR64 route_key
+        CHAR64 client_hash
+        TIMESTAMPTZ window_started_at
+        INT request_count
+        TIMESTAMPTZ blocked_until
+      }
+      AUTH_ACTION_TOKENS {
+        UUID id
+        UUID user_id
+        CHAR64 token_hash
+        VARCHAR32 purpose
+        TIMESTAMPTZ expires_at
+        TIMESTAMPTZ used_at
+        TIMESTAMPTZ created_at
+      }
+      AUTH_RECOVERY_REQUESTS {
+        CHAR64 email_hash
+        TIMESTAMPTZ window_started_at
+        INT request_count
+        TIMESTAMPTZ blocked_until
+      }
+
+- V13 adds auth_client_rate_limits with a composite route/client-hash primary key.
+- V14 adds auth_action_tokens (raw reset token never persisted) and auth_recovery_requests (hashed email only).
+- No email_verified_at column or MFA secret table exists; email verification and MFA are not implemented.
+- This remains a source-derived logical ER model. Apply V1–V14 and inspect the live PostgreSQL catalog before calling it the physical schema.
