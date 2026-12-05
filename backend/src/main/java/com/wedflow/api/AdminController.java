@@ -2,6 +2,7 @@ package com.wedflow.api;
 
 import com.wedflow.security.SecurityConfig;
 import org.springframework.http.HttpStatus;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.bind.annotation.*;
@@ -9,6 +10,7 @@ import org.springframework.web.server.ResponseStatusException;
 import java.util.Map;
 import java.util.UUID;
 
+@PreAuthorize("hasAnyRole('ADMIN','SUPER_ADMIN')")
 @RestController @RequestMapping("/api/v1/admin")
 public class AdminController {
  private final JdbcTemplate db;public AdminController(JdbcTemplate db){this.db=db;}
