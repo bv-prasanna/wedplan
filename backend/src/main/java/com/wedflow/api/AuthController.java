@@ -151,9 +151,14 @@ public class AuthController {
   }
 
   @PostMapping("/refresh")
-  public TokenResponse refresh(@Valid @RequestBody RefreshRequest input) {
+  public TokenResponse refresh(@Valid @RequestBody RefreshRequest input,HttpServletRequest request) {
     SessionTokenService.IssuedSession issued=tokens.rotate(input.refreshToken(),accessTokenTtlMinutes,refreshTokenTtlDays);
-    if(issued==null)throw new ResponseStatusException(HttpStatus.UNAUTHORIZED,"Session expired or refresh token was already used.");
+    String requestId=String.valueOf(request.getAttribute("requestId"));
+    if(issued==null){
+      LOG.warn("security_event=refresh_rejected requestId={}",requestId);
+      throw new ResponseStatusException(HttpStatus.UNAUTHORIZED,"Session expired or refresh token was already used.");
+    }
+    LOG.info("security_event=refresh_rotated requestId={}",requestId);
     return new TokenResponse(issued.accessToken(),"Bearer",issued.expiresInSeconds(),false,false,issued.refreshToken());
   }
 

@@ -84,6 +84,7 @@ class PasswordRecoveryServiceTest {
     verify(db).update("UPDATE app_users SET password_hash=? WHERE id=?", "bcrypt-hash", user);
     verify(db).update(contains("UPDATE auth_action_tokens SET used_at"), eq(user));
     verify(db).update("DELETE FROM auth_tokens WHERE user_id=?", user);
+    verify(db).update("DELETE FROM auth_refresh_tokens WHERE user_id=?", user);
     // Login throttles are scoped to email/client pairs and expire automatically.
   }
 
@@ -107,6 +108,7 @@ class PasswordRecoveryServiceTest {
     assertEquals(400, replay.getStatusCode().value());
     verify(db, times(2)).query(contains("used_at IS NULL"), any(RowMapper.class), eq(SecurityConfig.sha256(token)));
     verify(db, times(1)).update("DELETE FROM auth_tokens WHERE user_id=?", user);
+    verify(db, times(1)).update("DELETE FROM auth_refresh_tokens WHERE user_id=?", user);
   }
 
   @Test

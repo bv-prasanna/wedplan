@@ -29,6 +29,9 @@ class AccountSessionIntegrationTest {
     db.update("INSERT INTO app_users(id,email,password_hash,role,email_verified_at) VALUES(?,?,?,'CUSTOMER',CURRENT_TIMESTAMP)",user,email,encoder.encode("Refresh-Test-Password-2026!"));
     try {
       var original=tokens.issueSession(user,15,14,false);
+      String storedHash=db.queryForObject("SELECT token_hash FROM auth_refresh_tokens WHERE family_id=? AND rotated_at IS NULL",String.class,original.familyId());
+      assertEquals(SecurityConfig.sha256(original.refreshToken()),storedHash);
+      assertNotEquals(original.refreshToken(),storedHash);
       JsonNode rotated=mapper.readTree(mvc.perform(post("/api/v1/auth/refresh")
           .contentType(MediaType.APPLICATION_JSON)
           .content(mapper.writeValueAsString(java.util.Map.of("refreshToken",original.refreshToken()))))
