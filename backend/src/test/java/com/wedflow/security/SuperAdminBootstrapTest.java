@@ -30,6 +30,9 @@ class SuperAdminBootstrapTest {
   var tooLong=new SuperAdminBootstrap(db,encoder,transactionManager,
     "admin@example.com","A".repeat(73));
   assertThrows(IllegalStateException.class,()->tooLong.run(null));
+  var blank=new SuperAdminBootstrap(db,encoder,transactionManager,
+    "admin@example.com","                ");
+  assertThrows(IllegalStateException.class,()->blank.run(null));
   verifyNoInteractions(db,encoder,transactionManager);
  }
  @Test void existingAdministratorIsNeverOverwritten(){
