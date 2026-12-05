@@ -57,6 +57,7 @@ public class RequestBodyLimitFilter extends OncePerRequestFilter {
     response.setStatus(HttpStatus.PAYLOAD_TOO_LARGE.value());
     response.setContentType("application/problem+json");
     response.setHeader("Cache-Control", "no-store");
+    response.setHeader("Pragma", "no-cache");
     mapper.writeValue(response.getWriter(), Map.of(
         "title", "Payload Too Large", "status", 413, "code", "PAYLOAD_TOO_LARGE",
         "detail", "Request body exceeds the 1 MiB limit.", "requestId", requestId));
