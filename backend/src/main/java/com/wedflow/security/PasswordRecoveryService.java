@@ -37,10 +37,10 @@ public class PasswordRecoveryService {
           WHEN auth_recovery_requests.window_started_at < CURRENT_TIMESTAMP - INTERVAL '1 hour'
           THEN CURRENT_TIMESTAMP ELSE auth_recovery_requests.window_started_at END,
         blocked_until=CASE
-          WHEN auth_recovery_requests.window_started_at < CURRENT_TIMESTAMP - INTERVAL '1 hour'
-          THEN NULL
           WHEN auth_recovery_requests.blocked_until > CURRENT_TIMESTAMP
           THEN auth_recovery_requests.blocked_until
+          WHEN auth_recovery_requests.window_started_at < CURRENT_TIMESTAMP - INTERVAL '1 hour'
+          THEN NULL
           WHEN auth_recovery_requests.request_count+1 > 3
           THEN CURRENT_TIMESTAMP + INTERVAL '1 hour'
           ELSE auth_recovery_requests.blocked_until END
