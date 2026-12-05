@@ -35,6 +35,9 @@ public class ApiTelemetryFilter extends OncePerRequestFilter {
     try {
       chain.doFilter(request, response);
     } finally {
+      // API responses may contain tokens, guest PII or account details.
+      response.setHeader("Cache-Control", "no-store");
+      response.setHeader("Pragma", "no-cache");
       long durationMs = TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - start);
       String path = request.getRequestURI()
         .replaceAll("(?i)[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}", ":id");
