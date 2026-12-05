@@ -49,4 +49,4 @@ Razorpay callbacks are HMAC-verified and event-id deduplicated. Refunds require 
 The backend verification and CodeQL security-analysis workflows are dispatch-only to control CI minutes. It provisions PostgreSQL 16 and runs Node checks, Maven verify and JaCoCo. No successful run is yet verified for the current review branch.
 
 
-Manual CodeQL workflow: [Java and JavaScript security analysis](.github/workflows/manual-security-analysis.yml). It is workflow_dispatch only and has not yet been executed for this branch.
+Manual CodeQL workflow: [Java and JavaScript security analysis](../.github/workflows/manual-security-analysis.yml). It is workflow_dispatch only and has not yet been executed for this branch.
