@@ -42,7 +42,7 @@ Use Java 21, Maven 3.9+, and a disposable real PostgreSQL 16 instance. Let Flywa
 - Rate limiting currently covers authentication and recovery endpoints, not all business APIs.
 - Audit persistence remains best-effort after response completion, not tamper-evident.
 - CORS origins, exact CSP API origin, trusted proxy IPs, TLS termination, forwarded-header sanitization, secrets, DB encryption-at-rest, backup/restore, alerting and log retention require deployment verification.
-- Dependabot is configured monthly; no SCA, SAST, DAST or penetration test has been executed.
+- Dependabot is configured monthly; a manual CodeQL workflow is available for Java/JavaScript but has not been run. No SCA, DAST or penetration test has been executed.
 - Browser accessibility/visual regression, Razorpay sandbox refund/replay and production provider reconciliation still need signed UAT.
 
 See [security comparison](../docs/architecture-kt/SECURITY-BASELINE-BUILDPRO.md), [remediation matrix](../docs/architecture-kt/SECURITY-REMEDIATION-MATRIX.md), [test matrix](../docs/architecture-kt/SECURITY-TEST-MATRIX.md), [deployment blockers](DEPLOYMENT-BLOCKERS.md) and [KT runbook](../docs/architecture-kt/DEPLOYMENT_MAINTENANCE_KT.md).
