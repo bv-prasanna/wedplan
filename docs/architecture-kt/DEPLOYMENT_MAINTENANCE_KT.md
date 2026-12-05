@@ -41,7 +41,7 @@ The browser UI is a static single-page app under `web/`; no React build is requi
 
 ## 3. Controlled DB migration and physical schema
 
-All committed migration files are in `backend/src/main/resources/db/migration/V*__*.sql`. At this revision, expected versions are **V1–V12**. This is a *source* count; the real DB must be inspected.
+All committed migration files are in `backend/src/main/resources/db/migration/V*__*.sql`. At this revision, expected versions are **V1–V14**. This is a *source* count; the real DB must be inspected.
 
 ```bash
 # Safe/read-only, no DB credentials needed
