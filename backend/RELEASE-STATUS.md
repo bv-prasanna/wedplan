@@ -26,7 +26,7 @@
 | Browser CSP/CORS/accessibility and recovery UX | Not verified |
 | Razorpay sandbox checkout/refund/webhook | Not verified |
 | TLS/proxy/secrets/backup/restore configuration | Not verified |
-| CodeQL/SAST | Manual workflow added; not executed
+| CodeQL/SAST | Manual workflow added; not executed |
 | SCA/DAST/penetration test | Not executed |
 
 ## Remaining security blockers
