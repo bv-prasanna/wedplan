@@ -118,3 +118,12 @@ See [BuildPro security comparison](SECURITY-BASELINE-BUILDPRO.md), [ASVS remedia
 - Opaque sessions have a 120-minute absolute TTL and a 30-minute inactivity window. The backend exposes session inventory and user-scoped revocation operations.
 - The auth-specific limiter protects identity endpoints; a second persistent API limiter applies read/write quotas per hashed client and resource group.
 - New audit rows append to a transaction-locked SHA-256 chain. The integrity endpoint and scheduled monitor compare each event to the previous hash and the stored head. V1–V16 audit history remains unverified; external immutable anchoring is not implemented.
+
+
+## Refresh-session architecture (V18)
+
+- Successful customer login or completed administrator MFA issues a 15-minute opaque access token plus a 256-bit refresh token.
+- The refresh token is hash-only in PostgreSQL and bound to a family. Refresh rotates the old row and creates a replacement in the same family; only the active row appears in the session inventory.
+- A family expires absolutely after 30 days, has a 30-minute inactivity limit, and each refresh credential has a sliding lifetime controlled by WEDFLOW_REFRESH_TOKEN_TTL_DAYS.
+- Reuse of a rotated token is treated as compromise: the complete family and its access tokens are revoked.
+- Administrator refresh is denied if email verification or TOTP enrollment is no longer valid. Refresh does not grant a new financial step-up; refunds still require explicit recent authenticator proof.

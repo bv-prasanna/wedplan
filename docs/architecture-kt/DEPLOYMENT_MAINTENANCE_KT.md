@@ -193,3 +193,14 @@ The browser Content-Security-Policy intentionally restricts connect-src to same-
 8. Exercise global read/write quotas with controlled load. Tune only through approved environment values; do not disable fail-closed behavior to mask database failures.
 
 **Limitations:** pre-V17 audit rows are not hash-chained; a database superuser can rewrite the current chain and head because there is no external immutable anchor. This is tamper-evident, not WORM/immutable audit storage.
+
+
+### Refresh-token lifecycle
+
+- Access token default: 15 minutes (WEDFLOW_ACCESS_TOKEN_TTL_MINUTES, allowed 5–60).
+- Refresh token default: 14 days sliding (WEDFLOW_REFRESH_TOKEN_TTL_DAYS, allowed 1–30); the family has a hard 30-day absolute ceiling.
+- Both access and refresh sessions are invalidated after 30 minutes of inactivity. Refresh tokens are 256-bit opaque values; only their SHA-256 hashes are stored.
+- POST /api/v1/auth/refresh rotates a refresh token exactly once. Reuse of an old token revokes the complete family and all access tokens in it.
+- Logout revokes the current family; revoke-others and logout-all invalidate their corresponding families. Password reset revokes all access and refresh credentials.
+- A refresh token is not an API bearer token. The frontend sends it only in the refresh request body and serializes refresh attempts within a tab.
+- Browser storage is sessionStorage and remains JavaScript-readable. Strong CSP/XSS controls reduce but do not eliminate token theft risk; an HttpOnly-cookie/CSRF design remains a separate future architecture decision.

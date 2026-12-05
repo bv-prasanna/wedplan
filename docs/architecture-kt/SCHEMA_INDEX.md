@@ -1,6 +1,6 @@
 # WedPlan/WedFlow - SQL and ER Catalog
 
-> The repository currently contains **17** Flyway SQL migration files (V1–V17), source-indexed on 2026-12-05. **Source-derived**, not verified live PostgreSQL physical schema.
+> The repository currently contains **18** Flyway SQL migration files (V1–V18), source-indexed on 2026-12-05. **Source-derived**, not verified live PostgreSQL physical schema.
 
 ## Migration source links
 - [`V1__initial.sql`](../../backend/src/main/resources/db/migration/V1__initial.sql)
@@ -21,6 +21,8 @@
 - [V15__email_verification_mfa_sessions.sql](../../backend/src/main/resources/db/migration/V15__email_verification_mfa_sessions.sql) — verified-email state, MFA secrets/recovery hashes, token kind and idle-session timestamps
 - [V16__global_api_rate_limits.sql](../../backend/src/main/resources/db/migration/V16__global_api_rate_limits.sql) — persistent hashed-client read/write API quotas
 - [V17__tamper_evident_audit_chain.sql](../../backend/src/main/resources/db/migration/V17__tamper_evident_audit_chain.sql) — canonical audit payload, previous/event hashes and chain head
+
+- [V18__rotating_refresh_token_families.sql](../../backend/src/main/resources/db/migration/V18__rotating_refresh_token_families.sql) — refresh-token family IDs, revocation metadata and one-time rotation records
 
 ## ER model — newly created tables and explicit references
 ```mermaid
@@ -563,3 +565,7 @@ The physical schema is created only when Flyway applies these migrations. This c
 | audit_chain_heads | last_sequence, last_hash | Transaction-locked chain head; legacy audit rows remain unverified |
 
 The chain is tamper-evident against ordinary row alteration but is not externally anchored: a database superuser able to rewrite every event and the chain head can recompute it. Do not describe it as immutable/WORM storage. The new schema is source-defined; only a PostgreSQL Flyway run can establish the applied physical schema.
+
+
+| auth_tokens additions | family_id, revoked_at | Access tokens are bound to a refresh family and invalidated on logout/replay/session revocation |
+| auth_refresh_tokens | id, user_id, family_id, token_hash, created_at, last_used_at, expires_at, family_expires_at, rotated_at, revoked_at, replaced_by | Hash-only opaque refresh credentials; one-time rotation and family replay revocation |

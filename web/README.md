@@ -40,3 +40,11 @@ This is not a certified production application. Verify authentication/recovery, 
 - Later administrator logins require a six-digit authenticator code or an unused recovery code.
 - Finance refund submission requires a fresh authenticator step-up; the proof lasts 10 minutes.
 - Session inventory and revocation are available through the account sessions APIs; the browser token remains in per-tab sessionStorage and is JavaScript-readable.
+
+
+## Refresh and session behavior
+
+- Access credentials expire after 15 minutes; the browser uses a separate refresh credential to obtain a new access token and rotated refresh token.
+- The refresh credential is not sent as an Authorization bearer token. It is posted only to /api/v1/auth/refresh.
+- Reusing a previously rotated refresh credential revokes the whole session family; the user must sign in again.
+- A session has a 30-minute inactivity timeout and 30-day absolute family ceiling.

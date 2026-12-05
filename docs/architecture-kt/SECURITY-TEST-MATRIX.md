@@ -69,3 +69,6 @@ The manual GitHub workflow provisions PostgreSQL 16 and runs Flyway through appl
 |---|---|---|---|
 | AUDIT-03 | audit-chain integrity | A newly appended event extends the head; a modified canonical payload is detected and the test transaction rolls back | AuditChainIntegrationTest |
 | AUTH-11 | session lifecycle | A user can list sessions, revoke other sessions and cannot revoke another user's session by ID | AccountSessionIntegrationTest |
+
+
+| AUTH-12 | refresh rotation and replay | valid refresh token rotates to a new hash-only credential and access token; active session remains listed once | reuse of a rotated token revokes the complete family and all access tokens; idle/expired/family-expired refresh denied | AccountSessionIntegrationTest | P0 |

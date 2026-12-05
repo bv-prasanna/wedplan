@@ -348,3 +348,33 @@ erDiagram
 ~~~
 
 Email-verification token records share auth_action_tokens with the EMAIL_VERIFY purpose; they are not a separate physical table. Hash-chain sequence columns are nullable for legacy audit rows.
+
+
+## Refresh-token family model (V18)
+
+~~~mermaid
+erDiagram
+  APP_USERS ||--o{ AUTH_REFRESH_TOKENS : owns
+  AUTH_REFRESH_TOKENS }o--|| AUTH_TOKENS : family_authorizes
+  AUTH_REFRESH_TOKENS {
+    UUID id PK
+    UUID user_id FK
+    UUID family_id
+    CHAR64 token_hash UK
+    TIMESTAMPTZ expires_at
+    TIMESTAMPTZ family_expires_at
+    TIMESTAMPTZ rotated_at
+    TIMESTAMPTZ revoked_at
+    UUID replaced_by
+  }
+  AUTH_TOKENS {
+    UUID id PK
+    UUID user_id FK
+    UUID family_id
+    CHAR64 token_hash UK
+    TIMESTAMPTZ expires_at
+    TIMESTAMPTZ revoked_at
+  }
+~~~
+
+Refresh token hashes are one-time rotating credentials. The family identifier joins current and historical refresh rows to access tokens for revocation. The replaced_by value is lineage metadata, not a foreign key; this permits transactional creation of a replacement row.

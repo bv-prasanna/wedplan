@@ -6,7 +6,7 @@
 
 - [ ] Java 21 Maven clean verify passes at the release SHA; inspect Surefire and JaCoCo reports.
 - [ ] Node npm verify passes; test public login, forgot-password and reset-password routes in a browser.
-- [ ] Flyway V1–V17 validates and migrates on fresh PostgreSQL UAT; verify constraints and restore evidence.
+- [ ] Flyway V1–V18 validates and migrates on fresh PostgreSQL UAT; verify constraints and restore evidence.
 - [ ] Anonymous admin request returns 401; customer/vendor wrong-role request returns 403; owner isolation tested for every ID-bearing route.
 - [ ] Auth per-IP limiter works behind the actual trusted proxy chain; spoofed XFF is ignored; limiter DB failure returns 503.
 - [ ] Password reset is generic for known/unknown email, email delivery works, tokens expire after 20 minutes, replay is denied, and all previous sessions are revoked.
@@ -61,3 +61,15 @@ Vendor settlement/payouts, quote versioning, planner collaboration, guest seatin
 - [ ] Tune global read/write API quotas under realistic load; validate 429/Retry-After and fail-closed 503 when the limiter database is unavailable.
 - [ ] Run the admin audit integrity endpoint and scheduled verifier; tamper with a staging event to prove detection. Keep the limitation that the database owner can rewrite an unanchored chain visible in release notes.
 - [ ] Confirm email verification, MFA, step-up and API quotas do not break CORS, browser routes, Razorpay callbacks or support operations.
+
+
+## Refresh-token production gates (V18)
+
+- [ ] Apply V18 only after a verified PostgreSQL backup/restore and staging rehearsal.
+- [ ] Keep WEDFLOW_ACCESS_TOKEN_TTL_MINUTES at 15 (allowed 5–60) unless a reviewed exception is approved.
+- [ ] Set WEDFLOW_REFRESH_TOKEN_TTL_DAYS (default 14, allowed 1–30); the family hard ceiling remains 30 days and inactivity expiry 30 minutes.
+- [ ] Verify refresh tokens are hash-only in auth_refresh_tokens and are never accepted as Authorization bearer tokens.
+- [ ] Verify successful refresh rotates exactly once; replay of an old token revokes all refresh and access tokens in that family.
+- [ ] Verify logout, logout-all, password reset, session revocation and revoke-others also revoke refresh credentials.
+- [ ] Verify admin refresh requires verified email and active TOTP enrollment, preserves admin authority, and does not reset the separate 10-minute refund step-up timestamp.
+- [ ] Browser UAT must cover a lost refresh response, concurrent requests and multi-tab behavior before production.

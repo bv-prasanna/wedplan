@@ -73,3 +73,8 @@ BuildPro's current backend CI uses PostgreSQL 17 Alpine, Java 21 and Maven. The 
 ## WedFlow continuation — additional parity controls
 
 The review branch now adds verified-email registration, mandatory TOTP MFA for privileged administrators, hashed one-time recovery codes, TOTP replay prevention, restricted MFA setup/challenge tokens, a fresh step-up for refund approval, idle session expiry/revocation, persistent global API quotas and a hash-linked audit chain. These extend BuildPro's existing role/owner checks and per-client authentication throttling. They remain source-level implementations pending PostgreSQL/browser/provider tests; the audit chain is not externally immutable and legacy rows are unverified.
+
+
+## Refresh-token parity
+
+WedFlow now uses opaque, hash-only refresh credentials with single-use rotation, replay-family revocation, 30-minute inactivity expiry and a 30-day absolute family ceiling. Administrator sessions are issued only after TOTP enrollment/challenge; refresh cannot create a new finance step-up. Source and integration tests are present; full PostgreSQL and browser verification remain pending.

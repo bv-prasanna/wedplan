@@ -37,3 +37,8 @@ For this public repository, enable GitHub secret scanning and push protection, D
 - TOTP time-step replay is rejected; finance refund operations require a recent TOTP/recovery-code step-up.
 - Keep WEDFLOW_MFA_ENCRYPTION_KEY in a secret manager. It must be Base64 for exactly 32 random bytes; losing it prevents decrypting enrolled seeds and requires re-enrollment.
 - The audit hash chain is not externally anchored. It detects accidental/partial tampering but cannot prevent a database superuser from rewriting all rows and the head.
+
+
+## Refresh-token protection
+
+Refresh credentials are 256-bit opaque tokens; only SHA-256 hashes are stored. Every refresh rotates the credential. Replay of a rotated token revokes its entire family and related access tokens. Access and refresh sessions expire after 30 minutes idle; the family absolute lifetime is 30 days. Browser sessionStorage remains JavaScript-readable, so XSS protection and CSP must remain enabled.

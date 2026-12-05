@@ -39,6 +39,7 @@
 - `WEDFLOW_ACCESS_TOKEN_TTL_MINUTES`: default 120, allowed 5–1440.
 - `WEDFLOW_BOOTSTRAP_ADMIN_EMAIL` and `WEDFLOW_BOOTSTRAP_ADMIN_PASSWORD`: one-time only; remove after bootstrap.
 - WEDFLOW_MFA_ENCRYPTION_KEY: Base64 encoding of exactly 32 random bytes; required for administrator TOTP secret encryption/decryption. Store in the secret manager, back it up securely, and rotate only with an MFA re-enrollment plan.
+- WEDFLOW_REFRESH_TOKEN_TTL_DAYS: default 14, allowed 1–30; session family absolute maximum is 30 days.
 - WEDFLOW_API_READ_RATE_LIMIT_PER_MINUTE: default 300, allowed 10–10000.
 - WEDFLOW_API_WRITE_RATE_LIMIT_PER_MINUTE: default 120, allowed 10–5000.
 - Razorpay and Brevo keys: secret manager only; never expose in web/config.js.
@@ -53,3 +54,6 @@ mvn -B -f backend/pom.xml clean verify
 ```
 
 The manual GitHub workflow provisions PostgreSQL 16 and runs Flyway through the application. Keep Surefire, JaCoCo and Node test reports with the release SHA. A clean source review does not replace SAST/DAST, dependency review or penetration testing.
+
+
+| Refresh token lifecycle | Opaque 256-bit refresh tokens are stored as SHA-256 hashes; each refresh rotates the token; 14-day sliding expiry, 30-day family absolute expiry, 30-minute inactivity timeout; reuse of a rotated/revoked token revokes the whole family and its access tokens. | SessionTokenService, AccountSessionIntegrationTest | Source implemented; concurrent refresh, expiry boundary and browser multi-tab tests pending |

@@ -11,7 +11,7 @@
 - Request body 1 MiB limit (including chunked bodies), 16 KiB request-header limit, safe 413 and problem responses, request/correlation IDs, API telemetry and security event logs.
 - Exact CORS allowlist, static CSP/HSTS/browser headers, Actuator health/info only and hidden health details.
 - Razorpay order/webhook/refund controls, payment event idempotency and reconciliation workflow; no live provider test is claimed.
-- Flyway V1–V17, security comparison with BuildPro, ASVS remediation matrix, security test matrix, SECURITY.md, Dependabot configuration and updated deployment/KT documents.
+- Flyway V1–V18, security comparison with BuildPro, ASVS remediation matrix, security test matrix, SECURITY.md, Dependabot configuration and updated deployment/KT documents.
 
 ## Source versus execution evidence
 
@@ -20,7 +20,7 @@
 | Security changes on review branch | Yes; verify current branch head SHA |
 | Web JavaScript syntax / unit tests | Not executed in this environment after latest edits |
 | Java 21 Maven compile / JUnit | Not executed |
-| PostgreSQL 16 Flyway V1–V17 and integration tests | Not executed |
+| PostgreSQL 16 Flyway V1–V18 and integration tests | Not executed |
 | JaCoCo coverage | Not measured |
 | Brevo password reset email delivery | Not verified |
 | Browser CSP/CORS/accessibility and recovery UX | Not verified |
@@ -57,3 +57,8 @@ Run the manual workflow against PostgreSQL 16, retain Surefire/JaCoCo/Node repor
 - Login failure throttling is scoped to email/client pairs so one hostile client cannot impose a victim-wide account lockout.
 
 **Verification remains outstanding:** Java/Maven and PostgreSQL Flyway integration, Node test suite, CodeQL/SCA, real Brevo delivery, browser MFA/session UAT, Razorpay sandbox and independent penetration testing have not been executed for this new head. Do not promote this source branch to production until all mandatory gates pass.
+
+
+## Rotating refresh sessions
+
+Opaque access tokens now expire after 15 minutes by default. A separate 256-bit refresh token is stored hash-only and rotated on each refresh; the family has a 14-day sliding refresh expiry, 30-minute idle expiry and 30-day absolute ceiling. Reuse of a rotated token revokes the complete family and its access tokens. Refresh credentials are never accepted as API bearer tokens. The browser keeps both tokens in per-tab sessionStorage; this remains JavaScript-readable and is a documented XSS residual risk.
