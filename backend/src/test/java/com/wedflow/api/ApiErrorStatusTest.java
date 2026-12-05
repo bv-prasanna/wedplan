@@ -43,5 +43,12 @@ class ApiErrorStatusTest {
   assertEquals(413,result.getStatusCode().value());
   assertEquals("PAYLOAD_TOO_LARGE",result.getBody().getProperties().get("code"));
  }
+ @Test void rateLimitedResponsesIncludeRetryAfter(){
+  var result=handler.status(new org.springframework.web.server.ResponseStatusException(
+    HttpStatus.TOO_MANY_REQUESTS,"Too many login attempts"),request());
+  assertEquals(429,result.getStatusCode().value());
+  assertEquals("900",result.getHeaders().getFirst("Retry-After"));
+ }
 }
+
 
