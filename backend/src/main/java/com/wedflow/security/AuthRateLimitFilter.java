@@ -68,6 +68,9 @@ public class AuthRateLimitFilter extends OncePerRequestFilter {
     this.limitPerMinute = limitPerMinute;
     this.trustedProxies = Arrays.stream(trustedProxies.split(","))
         .map(String::trim).filter(s -> !s.isEmpty()).collect(Collectors.toUnmodifiableSet());
+    if (this.trustedProxies.stream().anyMatch(proxy -> !ipLiteral(proxy))) {
+      throw new IllegalStateException("WEDFLOW_AUTH_TRUSTED_PROXIES must contain exact IP literals, not hostnames or CIDR ranges");
+    }
   }
 
   @Override
