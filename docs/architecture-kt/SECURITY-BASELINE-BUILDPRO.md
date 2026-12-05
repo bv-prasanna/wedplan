@@ -60,7 +60,7 @@ BuildPro's current backend CI uses PostgreSQL 17 Alpine, Java 21 and Maven. The 
 - Rate limiting currently covers authentication and recovery endpoints, not all business APIs.
 - Audit persistence is best-effort after request completion, not tamper-evident or transactionally guaranteed.
 - Production CORS origins, reverse-proxy trust list, CSP API origin, TLS, secrets, DB encryption-at-rest, backups and log retention must be configured and verified in the target environment.
-- No SAST/DAST, dependency vulnerability scan, penetration test or independent security assessment has been executed for this WedFlow branch.
+- A manual CodeQL workflow is now available for Java and JavaScript, but it has not been run. No DAST, dependency vulnerability scan, penetration test or independent security assessment has been executed for this WedFlow branch.
 - PostgreSQL-backed integration tests and browser tests still require an executed manual workflow and retained reports.
 
 ## Reference standards
