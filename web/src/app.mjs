@@ -160,7 +160,26 @@ function needWedding() {
   return true;
 }
 async function registerOrLogin() {
-  const register = current().route === "register";
+  const route = current().route;
+  if(route==="forgot-password"){
+    root.innerHTML = `<div class="login-page"><section class="login-art"><div class="brand"><span class="brand-icon">W</span><div><div class="brand-name">WedFlow</div><div class="brand-caption">Every detail, beautifully</div></div></div><div><span class="eyebrow" style="color:#ecd0c9">Account recovery</span><h1>A secure way back to your planning space.</h1><p>If an account exists, we'll send a one-time reset code to its email address.</p></div></section><section class="login-content"><div class="login-box"><div class="eyebrow">Password recovery</div><h2>Reset your password</h2><p class="muted">Enter your account email. The response is the same whether or not an account exists.</p><form id="forgot-form"><div class="field"><label for="recovery-email">Email address</label><input id="recovery-email" name="email" type="email" autocomplete="email" maxlength="254" required></div><div class="form-actions">${button("Send reset code")}</div></form><div class="switch"><a href="#/login">Back to sign in</a></div></div></section></div>`;
+    form("forgot-form",async values=>{
+      await api("/auth/password-reset/request",{method:"POST",body:values});
+      toast("If the account exists, a password reset code will be sent to its email address.");
+      location.hash="#/reset-password";
+    });
+    return;
+  }
+  if(route==="reset-password"){
+    root.innerHTML = `<div class="login-page"><section class="login-art"><div class="brand"><span class="brand-icon">W</span><div><div class="brand-name">WedFlow</div><div class="brand-caption">Every detail, beautifully</div></div></div><div><span class="eyebrow" style="color:#ecd0c9">One-time verification</span><h1>Choose a new password.</h1><p>Reset codes expire after 20 minutes and can be used only once.</p></div></section><section class="login-content"><div class="login-box"><div class="eyebrow">Confirm recovery</div><h2>Set a new password</h2><form id="reset-form"><div class="field"><label for="reset-token">One-time reset code</label><input id="reset-token" name="token" type="text" inputmode="text" autocomplete="one-time-code" minlength="64" maxlength="64" pattern="[0-9a-f]{64}" required></div><div class="field"><label for="new-password">New password</label><input id="new-password" name="newPassword" type="password" autocomplete="new-password" minlength="12" maxlength="128" required></div><div class="form-actions">${button("Update password")}</div></form><div class="switch"><a href="#/forgot-password">Request another code</a> · <a href="#/login">Sign in</a></div></div></section></div>`;
+    form("reset-form",async values=>{
+      await api("/auth/password-reset/confirm",{method:"POST",body:values});
+      toast("Password updated. All previous sessions have been signed out.");
+      location.hash="#/login";
+    });
+    return;
+  }
+  const register = route === "register";
   root.innerHTML = `<div class="login-page">
     <section class="login-art">
       <div class="brand"><span class="brand-icon">W</span><div><div class="brand-name">WedFlow</div><div class="brand-caption">Every detail, beautifully</div></div></div>
@@ -178,8 +197,8 @@ async function registerOrLogin() {
         <div class="field"><label for="password">Password</label><input id="password" name="password" type="password" minlength="12" maxlength="128" autocomplete="${register?"new-password":"current-password"}" required></div>
         <div class="form-actions">${button(register?"Create account":"Sign in")}</div>
       </form>
-      <div class="switch">${register ? 'Already have an account? <a href="#/login">Sign in</a>' : 'New to WedFlow? <a href="#/register">Create an account</a>'}</div>
-      <div class="footer-note">Secure access · No payment details stored in your browser</div>
+      <div class="switch">${register ? 'Already have an account? <a href="#/login">Sign in</a>' : '<a href="#/forgot-password">Forgot password?</a> · New to WedFlow? <a href="#/register">Create an account</a>'}</div>
+      <div class="footer-note">Secure access · Passwords are hashed and never stored in the browser</div>
     </div></section>
   </div>`;
   form("auth-form",async values=>{
