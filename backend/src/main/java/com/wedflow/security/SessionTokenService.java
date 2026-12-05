@@ -88,6 +88,7 @@ public class SessionTokenService {
         WHERE id=? AND rotated_at IS NULL AND revoked_at IS NULL
         """,replacementId,row.id());
     if(rotated!=1){revokeFamily(row.familyId());return null;}
+    db.update("UPDATE auth_tokens SET revoked_at=CURRENT_TIMESTAMP WHERE family_id=? AND token_kind='ACCESS' AND revoked_at IS NULL",row.familyId());
     String access=createAccess(row.userId(),row.familyId(),accessTtlMinutes,admin,now);
     String refresh=createRefreshWithId(replacementId,row.userId(),row.familyId(),refreshTtlDays,
         row.familyExpiresAt().toInstant(),now);

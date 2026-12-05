@@ -37,6 +37,8 @@ class AccountSessionIntegrationTest {
       assertFalse(refreshToken.isBlank());assertNotEquals(original.refreshToken(),refreshToken);
       mvc.perform(get("/api/v1/account/sessions").header("Authorization","Bearer "+accessToken))
           .andExpect(status().isOk()).andExpect(jsonPath("$.length()").value(1));
+      mvc.perform(get("/api/v1/account/me").header("Authorization","Bearer "+original.accessToken()))
+          .andExpect(status().isUnauthorized());
       mvc.perform(post("/api/v1/auth/refresh").contentType(MediaType.APPLICATION_JSON)
           .content(mapper.writeValueAsString(java.util.Map.of("refreshToken",original.refreshToken()))))
           .andExpect(status().isUnauthorized());
