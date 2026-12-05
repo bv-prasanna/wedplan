@@ -23,7 +23,7 @@ public class AccountController {
     UUID user=SecurityConfig.currentUser(),current=SecurityConfig.currentFamilyId();
     return db.query("""
         SELECT family_id,created_at,last_used_at,expires_at FROM auth_refresh_tokens
-        WHERE user_id=? AND revoked_at IS NULL AND expires_at>CURRENT_TIMESTAMP
+        WHERE user_id=? AND rotated_at IS NULL AND revoked_at IS NULL AND expires_at>CURRENT_TIMESTAMP
           AND family_expires_at>CURRENT_TIMESTAMP
           AND last_used_at>CURRENT_TIMESTAMP-INTERVAL '30 minutes'
         ORDER BY last_used_at DESC
@@ -34,7 +34,7 @@ public class AccountController {
   @DeleteMapping("/sessions/{id}") @ResponseStatus(HttpStatus.NO_CONTENT) @Transactional
   public void revokeSession(@PathVariable UUID id){
     int removed=db.update("UPDATE auth_refresh_tokens SET revoked_at=CURRENT_TIMESTAMP WHERE family_id=? AND user_id=? AND revoked_at IS NULL",id,SecurityConfig.currentUser());
-    if(removed!=1)throw new ResponseStatusException(HttpStatus.NOT_FOUND,"Session not found.");
+    if(removed<1)throw new ResponseStatusException(HttpStatus.NOT_FOUND,"Session not found.");
     db.update("UPDATE auth_tokens SET revoked_at=CURRENT_TIMESTAMP WHERE family_id=? AND user_id=? AND revoked_at IS NULL",id,SecurityConfig.currentUser());
   }
   @PostMapping("/sessions/revoke-others") @ResponseStatus(HttpStatus.NO_CONTENT) @Transactional

@@ -29,6 +29,8 @@ class AccountSessionIntegrationTest {
       var rotated=tokens.rotate(original.refreshToken(),15,14);
       assertNotNull(rotated);
       assertNotEquals(original.refreshToken(),rotated.refreshToken());
+      mvc.perform(get("/api/v1/account/sessions").header("Authorization","Bearer "+rotated.accessToken()))
+          .andExpect(status().isOk()).andExpect(jsonPath("$.length()").value(1));
       assertNull(tokens.rotate(original.refreshToken(),15,14));
       org.springframework.test.web.servlet.MvcResult response=mvc.perform(get("/api/v1/account/me")
           .header("Authorization","Bearer "+rotated.accessToken())).andReturn();

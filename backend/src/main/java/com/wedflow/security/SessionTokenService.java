@@ -33,7 +33,7 @@ public class SessionTokenService {
         INSERT INTO auth_tokens(id,user_id,token_hash,expires_at,token_kind,mfa_verified,mfa_verified_at,created_at,last_used_at,family_id,revoked_at)
         VALUES(?,?,?,?,?,?,?,?,?,NULL,NULL)
         """,UUID.randomUUID(),userId,SecurityConfig.sha256(token),Timestamp.from(now.plus(Duration.ofMinutes(ttlMinutes))),
-        tokenKind,mfaVerified,mfaVerified?Timestamp.from(now):null,Timestamp.from(now),Timestamp.from(now));
+        tokenKind,mfaVerified,null,Timestamp.from(now),Timestamp.from(now));
     return new IssuedToken(token,Duration.ofMinutes(ttlMinutes).toSeconds());
   }
 
@@ -108,7 +108,7 @@ public class SessionTokenService {
           created_at,last_used_at,family_id,revoked_at)
         VALUES(?,?,?,?,'ACCESS',?,?,?,?,?,NULL)
         """,UUID.randomUUID(),userId,SecurityConfig.sha256(token),Timestamp.from(now.plus(Duration.ofMinutes(ttl))),
-        mfaVerified,mfaVerified?Timestamp.from(now):null,Timestamp.from(now),Timestamp.from(now),family);
+        mfaVerified,null,Timestamp.from(now),Timestamp.from(now),family);
     return token;
   }
 

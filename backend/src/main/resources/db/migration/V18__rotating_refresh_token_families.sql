@@ -13,7 +13,7 @@ CREATE TABLE IF NOT EXISTS auth_refresh_tokens (
   family_expires_at TIMESTAMPTZ NOT NULL,
   rotated_at TIMESTAMPTZ,
   revoked_at TIMESTAMPTZ,
-  replaced_by UUID REFERENCES auth_refresh_tokens(id),
+  replaced_by UUID,
   CHECK (expires_at <= family_expires_at)
 );
 CREATE INDEX IF NOT EXISTS idx_auth_refresh_user_family ON auth_refresh_tokens(user_id,family_id);
