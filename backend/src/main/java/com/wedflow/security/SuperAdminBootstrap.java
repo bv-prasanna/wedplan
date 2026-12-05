@@ -39,7 +39,7 @@ public class SuperAdminBootstrap implements ApplicationRunner {
    if(email.isBlank()&&password.isBlank())return;
    if(email.isBlank()||password.isBlank()||email.length()>254||
       !email.matches("^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$")||
-      password.length()<16||password.length()>128||password.getBytes(StandardCharsets.UTF_8).length>72)
+      password.isBlank()||password.length()<16||password.length()>128||password.getBytes(StandardCharsets.UTF_8).length>72)
      throw new IllegalStateException("Invalid or incomplete initial admin bootstrap configuration");
    String canonical=email.trim().toLowerCase(Locale.ROOT);
    new TransactionTemplate(transactions).executeWithoutResult(tx->{
