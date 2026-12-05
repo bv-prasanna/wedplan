@@ -17,7 +17,7 @@
 - [ ] Razorpay test-mode checkout, signed capture/failure, duplicate/replayed webhook, refund queue, timeout and manual reconciliation pass.
 - [ ] Full page-by-page UI, mobile, keyboard, screen-reader and payment-state UAT signed.
 - [ ] TLS, database least privilege, encryption-at-rest, backup/restore, alerting, secret rotation, audit retention and incident/on-call owner verified.
-- [ ] SCA/SAST/DAST and independent penetration test completed or formally risk-accepted.
+- [ ] Manual CodeQL workflow run for Java/JavaScript; dependency vulnerability scan/SCA, DAST and independent penetration test completed or formally risk-accepted.
 
 ## Implemented security controls in source
 
