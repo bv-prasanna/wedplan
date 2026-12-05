@@ -72,3 +72,6 @@ The manual GitHub workflow provisions PostgreSQL 16 and runs Flyway through appl
 
 
 | AUTH-12 | refresh rotation and replay | valid refresh token rotates to a new hash-only credential and access token; active session remains listed once | reuse of a rotated token revokes the complete family and all access tokens; idle/expired/family-expired refresh denied | AccountSessionIntegrationTest | P0 |
+
+| AUTH-13 | MFA brute-force throttling | MFA verification/setup routes use a stricter 5-request-per-minute client limit | request 6 is throttled with 429/Retry-After; limiter database outage fails closed | AuthRateLimitFilterTest | P0 |
+| AUTH-14 | MFA recovery replay | a previously consumed TOTP step and a previously consumed recovery code cannot be reused | replayed TOTP/recovery code returns 401 | AdminMfaIntegrationTest | P0 |

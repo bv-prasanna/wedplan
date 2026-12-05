@@ -46,6 +46,25 @@ class AdminMfaIntegrationTest {
           .contentType(MediaType.APPLICATION_JSON).content(mapper.writeValueAsString(Map.of("code",challengeCode))))
           .andExpect(status().isOk()).andReturn().getResponse().getContentAsString());
       mvc.perform(get("/api/v1/admin/summary").header("Authorization","Bearer "+verified.path("accessToken").asText())).andExpect(status().isOk());
+
+      String recoveryCode=confirmed.path("recoveryCodes").get(0).asText();
+      JsonNode replayChallenge=mapper.readTree(mvc.perform(post("/api/v1/auth/login").contentType(MediaType.APPLICATION_JSON)
+          .content(mapper.writeValueAsString(Map.of("email",email,"password",password))))
+          .andExpect(status().isOk()).andReturn().getResponse().getContentAsString());
+      String replayToken=replayChallenge.path("accessToken").asText();
+      mvc.perform(post("/api/v1/auth/mfa/verify").header("Authorization","Bearer "+replayToken)
+          .contentType(MediaType.APPLICATION_JSON).content(mapper.writeValueAsString(Map.of("code",challengeCode))))
+          .andExpect(status().isUnauthorized());
+      mvc.perform(post("/api/v1/auth/mfa/verify").header("Authorization","Bearer "+replayToken)
+          .contentType(MediaType.APPLICATION_JSON).content(mapper.writeValueAsString(Map.of("code",recoveryCode))))
+          .andExpect(status().isOk());
+
+      JsonNode recoveryReplay=mapper.readTree(mvc.perform(post("/api/v1/auth/login").contentType(MediaType.APPLICATION_JSON)
+          .content(mapper.writeValueAsString(Map.of("email",email,"password",password))))
+          .andExpect(status().isOk()).andReturn().getResponse().getContentAsString());
+      mvc.perform(post("/api/v1/auth/mfa/verify").header("Authorization","Bearer "+recoveryReplay.path("accessToken").asText())
+          .contentType(MediaType.APPLICATION_JSON).content(mapper.writeValueAsString(Map.of("code",recoveryCode))))
+          .andExpect(status().isUnauthorized());
     }finally{
       db.update("DELETE FROM auth_tokens WHERE user_id=?",user);db.update("DELETE FROM user_mfa_recovery_codes WHERE user_id=?",user);
       db.update("DELETE FROM user_mfa WHERE user_id=?",user);db.update("DELETE FROM app_users WHERE id=?",user);

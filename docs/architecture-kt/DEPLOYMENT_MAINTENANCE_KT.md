@@ -207,3 +207,5 @@ The browser Content-Security-Policy intentionally restricts connect-src to same-
 
 
 V18 forces existing pre-family access tokens to reauthenticate. After the migration, verify all active users sign in again and that their new sessions appear in GET /api/v1/account/sessions. Refresh rows are bound to the role at issuance; a role change invalidates the family on the next refresh.
+
+- MFA setup, challenge, step-up and verification endpoints have a stricter hard-coded ceiling of 5 requests per client per minute; login/recovery/email-verification use the configured authentication ceiling.

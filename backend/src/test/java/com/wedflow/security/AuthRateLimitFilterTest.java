@@ -94,3 +94,18 @@ class AuthRateLimitFilterTest {
         () -> new AuthRateLimitFilter(mock(JdbcTemplate.class), new ObjectMapper(), 2, ""));
   }
 }
+
+
+  @Test
+  void appliesStricterFivePerMinuteLimitToMfaChallenges() throws Exception {
+    JdbcTemplate db=mock(JdbcTemplate.class);
+    String route="/api/v1/auth/mfa/verify",address="198.51.100.9";
+    when(db.queryForObject(anyString(),eq(Boolean.class),eq(route),eq(SecurityConfig.sha256(address)),eq(5)))
+        .thenReturn(false);
+    var filter=new AuthRateLimitFilter(db,new ObjectMapper(),20,"");
+    var request=new MockHttpServletRequest("POST",route);request.setRemoteAddr(address);
+    var response=new MockHttpServletResponse();
+    filter.doFilter(request,response,new MockFilterChain());
+    assertEquals(200,response.getStatus());
+    verify(db).queryForObject(anyString(),eq(Boolean.class),eq(route),eq(SecurityConfig.sha256(address)),eq(5));
+  }

@@ -54,6 +54,7 @@ public class AuthRateLimitFilter extends OncePerRequestFilter {
 
   private final JdbcTemplate db;
   private final ObjectMapper mapper;
+  private static final int MFA_LIMIT_PER_MINUTE=5;
   private final int limitPerMinute;
   private final Set<String> trustedProxies;
 
@@ -132,7 +133,8 @@ public class AuthRateLimitFilter extends OncePerRequestFilter {
     request.setAttribute("clientAddress",resolvedClientAddress);
     String addressHash = SecurityConfig.sha256(resolvedClientAddress);
     try {
-      Boolean blocked = db.queryForObject(UPSERT, Boolean.class, route, addressHash, limitPerMinute);
+      int effectiveLimit=route.contains("/mfa/")?Math.min(limitPerMinute,MFA_LIMIT_PER_MINUTE):limitPerMinute;
+      Boolean blocked = db.queryForObject(UPSERT, Boolean.class, route, addressHash, effectiveLimit);
       if (Boolean.TRUE.equals(blocked)) {
         LOG.warn("security_event=auth_rate_limited requestId={} route={}", requestId, route);
         writeProblem(response, requestId, 429, "RATE_LIMITED",
