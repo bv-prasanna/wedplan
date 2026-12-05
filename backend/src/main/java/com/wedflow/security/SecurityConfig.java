@@ -8,6 +8,8 @@ import jakarta.servlet.http.HttpServletResponse;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.boot.web.servlet.FilterRegistrationBean;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.dao.DataAccessException;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.beans.factory.annotation.Value;
@@ -167,9 +169,17 @@ public class SecurityConfig {
   @Component
   public static class BearerFilter extends OncePerRequestFilter {
     private final JdbcTemplate db;
+    private final ObjectMapper mapper;
 
-    public BearerFilter(JdbcTemplate db) {
+    @Autowired
+    public BearerFilter(JdbcTemplate db, ObjectMapper mapper) {
       this.db = db;
+      this.mapper = mapper;
+    }
+
+    // Convenience constructor for focused filter unit tests.
+    public BearerFilter(JdbcTemplate db) {
+      this(db, new ObjectMapper());
     }
 
     @Override
@@ -181,20 +191,33 @@ public class SecurityConfig {
         if (value != null && value.startsWith("Bearer ")) {
           String token = value.substring(7);
           if (token.matches("[0-9a-f]{64}")) {
-            List<Map.Entry<UUID, String>> users = db.query("""
-                SELECT t.user_id,u.role
-                FROM auth_tokens t JOIN app_users u ON u.id=t.user_id
-                WHERE t.token_hash=? AND t.expires_at>CURRENT_TIMESTAMP
-                """, (rs, n) -> Map.entry(rs.getObject(1, UUID.class), rs.getString(2)),
-                sha256(token));
-            if (!users.isEmpty()) {
-              Map.Entry<UUID, String> user = users.get(0);
-              var authorities = List.of(new SimpleGrantedAuthority("ROLE_" + user.getValue()));
-              SecurityContextHolder.getContext().setAuthentication(
-                  new UsernamePasswordAuthenticationToken(user.getKey(), null, authorities));
-            } else {
-              LOG.warn("security_event=invalid_bearer requestId={} method={} path={}",
-                  req.getAttribute("requestId"), req.getMethod(), req.getRequestURI());
+            try {
+              List<Map.Entry<UUID, String>> users = db.query("""
+                  SELECT t.user_id,u.role
+                  FROM auth_tokens t JOIN app_users u ON u.id=t.user_id
+                  WHERE t.token_hash=? AND t.expires_at>CURRENT_TIMESTAMP
+                  """, (rs, n) -> Map.entry(rs.getObject(1, UUID.class), rs.getString(2)),
+                  sha256(token));
+              if (!users.isEmpty()) {
+                Map.Entry<UUID, String> user = users.get(0);
+                var authorities = List.of(new SimpleGrantedAuthority("ROLE_" + user.getValue()));
+                SecurityContextHolder.getContext().setAuthentication(
+                    new UsernamePasswordAuthenticationToken(user.getKey(), null, authorities));
+              } else {
+                LOG.warn("security_event=invalid_bearer requestId={} method={} path={}",
+                    req.getAttribute("requestId"), req.getMethod(), req.getRequestURI());
+              }
+            } catch (DataAccessException ex) {
+              LOG.error("security_event=bearer_store_unavailable requestId={} failureType={}",
+                  req.getAttribute("requestId"), ex.getClass().getSimpleName());
+              res.setStatus(HttpStatus.SERVICE_UNAVAILABLE.value());
+              res.setContentType("application/problem+json");
+              res.setHeader("Cache-Control", "no-store");
+              mapper.writeValue(res.getWriter(), Map.of(
+                  "title", "Service Unavailable", "status", 503, "code", "SERVICE_UNAVAILABLE",
+                  "detail", "Authentication is temporarily unavailable. Please try again later.",
+                  "requestId", String.valueOf(req.getAttribute("requestId"))));
+              return;
             }
           } else {
             LOG.warn("security_event=malformed_bearer requestId={} method={} path={}",
