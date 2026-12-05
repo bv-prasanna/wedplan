@@ -1,0 +1,25 @@
+# Security policy
+
+## Supported version
+
+Security fixes are applied to the default branch and the current supported release. Older deployment snapshots may not receive fixes.
+
+## Reporting a vulnerability
+
+Please do not disclose suspected vulnerabilities in public issues, pull requests, screenshots or discussions.
+
+Use GitHub's **Private vulnerability reporting / Security Advisory** feature for this repository when enabled. If it is not enabled, contact the repository owner through a private channel and include:
+- affected commit SHA and component;
+- impact and realistic attack preconditions;
+- minimal reproduction steps or a non-destructive proof of concept;
+- suggested mitigation, if known.
+
+Do not include real customer data, passwords, access tokens, payment secrets, guest lists or precise location records in a report.
+
+## Response expectations
+
+The maintainer will acknowledge a private report, assess severity and affected releases, coordinate a fix, and publish an advisory after a mitigation is available. No fixed response-time SLA is promised.
+
+## Deployment security
+
+Never commit production secrets. Use HTTPS, exact CORS origins, trusted proxy configuration, restricted database credentials, backups, and the security gates in [the remediation matrix](docs/architecture-kt/SECURITY-REMEDIATION-MATRIX.md). A source-level control is not a substitute for production configuration or independent security testing.
