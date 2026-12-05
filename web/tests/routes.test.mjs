@@ -49,3 +49,21 @@ test("finance controls remain administrator-owned and pending statuses are hones
  assert.match(app,/Do not treat this as a completed provider refund/);
  assert.doesNotMatch(app,/data-refund="\+/);
 });
+
+test("password recovery uses generic request and one-time confirmation endpoints",()=>{
+ assert.match(app,/forgot-password/);
+ assert.match(app,/reset-password/);
+ assert.match(app,/password-reset\/request/);
+ assert.match(app,/password-reset\/confirm/);
+ assert.match(app,/If the account exists/);
+});
+test("browser policy restricts API and image destinations by default",()=>{
+ assert.match(headers,/Strict-Transport-Security: max-age=31536000/);
+ assert.match(headers,/img-src 'self' data:/);
+ assert.match(headers,/connect-src 'self' http:\/\/localhost:8080/);
+ assert.doesNotMatch(headers,/connect-src[^;]*https:/);
+});
+test("access tokens are kept in tab-scoped session storage",()=>{
+ assert.match(app,/sessionStorage\.setItem\("wedflow_token"/);
+ assert.doesNotMatch(app,/localStorage\.(setItem|getItem)\(["']wedflow_token/);
+});
