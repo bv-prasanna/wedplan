@@ -129,6 +129,18 @@ class PasswordRecoveryServiceTest {
   }
 
   @Test
+  void resetRejectsBlankAndOverBcryptByteLimitPasswords() {
+    JdbcTemplate db = mock(JdbcTemplate.class);
+    var service = new PasswordRecoveryService(db, mock(PasswordEncoder.class),
+        mock(PasswordRecoveryEmailDispatcher.class));
+    assertThrows(ResponseStatusException.class,
+        () -> service.reset("e".repeat(64), "            "));
+    assertThrows(ResponseStatusException.class,
+        () -> service.reset("e".repeat(64), "A".repeat(73)));
+    verifyNoInteractions(db);
+  }
+
+  @Test
   void recoveryRequestIsThrottledByPseudonymizedEmailKey() {
     JdbcTemplate db = mock(JdbcTemplate.class);
     when(db.queryForObject(anyString(), eq(Boolean.class), eq(SecurityConfig.sha256("member@example.com"))))
