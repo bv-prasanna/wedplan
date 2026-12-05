@@ -49,3 +49,15 @@ mvn -B -f backend/pom.xml clean verify
 ```
 
 The manual GitHub workflow provisions PostgreSQL 16 and runs Flyway through application startup. Attach test reports, JaCoCo XML/HTML, migration history, timestamp and commit SHA. A code review or a test class in the repository is not evidence that the test passed.
+
+
+## Additional identity, availability and audit tests
+
+| ID | API / workflow | Positive assertion | Negative assertion | Test source | Priority |
+|---|---|---|---|---|---|
+| AUTH-07 | email verification | new registration sends a 24-hour one-time code after commit; verified account can sign in | unknown email response remains generic; invalid, expired or replayed code rejected; resend throttled | EmailVerificationServiceTest, SecurityApiIntegrationTest | P0 |
+| AUTH-08 | administrator MFA | admin enrollment returns TOTP secret; confirmation enables MFA and issues full access token; challenge yields access token | setup/challenge token cannot call unrelated APIs; invalid TOTP/recovery code denied; recovery code works once; TOTP time-step replay denied | MfaServiceTest, AdminMfaIntegrationTest, BearerFilterTest | P0 |
+| AUTH-09 | privileged step-up | administrator can refresh MFA verification before a refund | refund is rejected when MFA proof is older than 10 minutes; recovery codes are one-time | RefundControllerSecurityTest | P0 |
+| AUTH-10 | session lifecycle | sessions are listed and an owned session or all other sessions can be revoked | cross-user session ID cannot be revoked; 30-minute idle token and expired token denied | BearerFilterTest; account-session integration tests pending | P0 |
+| SEC-06 | global API quotas | read/write route buckets enforce configured per-client quotas | over-limit returns 429/Retry-After; DB outage fails closed with 503; OPTIONS/auth/webhook bypass documented filters | ApiRateLimitFilterTest | P0 |
+| AUDIT-02 | hash-chain integrity | appended audit events extend the previous hash and head sequence | altered/deleted/reordered event is detected; legacy rows remain explicitly unverified | AuditIntegrityController; PostgreSQL tamper test pending | P0 |

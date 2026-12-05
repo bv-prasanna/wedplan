@@ -1,6 +1,6 @@
 # WedFlow — full logical ER diagrams, schema and data ownership
 
-**Verified against repository SQL V1–V14, not against a deployed physical database.** The diagrams represent declared references and important columns, not every implicit business invariant. All financial amounts are integer paise. Review `flyway_schema_history` and `pg_dump --schema-only` to establish production physical schema.
+**Verified against repository SQL V1–V17, not against a deployed physical database.** The diagrams represent declared references and important columns, not every implicit business invariant. All financial amounts are integer paise. Review `flyway_schema_history` and `pg_dump --schema-only` to establish production physical schema.
 
 ## Identity and wedding planning
 
@@ -305,3 +305,46 @@ These entities extend the primary domain ER diagram. Rate-limit tables deliberat
 - V14 adds auth_action_tokens (raw reset token never persisted) and auth_recovery_requests (hashed email only).
 - No email_verified_at column or MFA secret table exists; email verification and MFA are not implemented.
 - This remains a source-derived logical ER model. Apply V1–V14 and inspect the live PostgreSQL catalog before calling it the physical schema.
+
+
+## V15–V17 security entities
+
+~~~mermaid
+erDiagram
+  APP_USERS ||--o| USER_MFA : enrolls
+  APP_USERS ||--o{ USER_MFA_RECOVERY_CODES : owns
+  APP_USERS ||--o{ AUTH_ACTION_TOKENS : verifies
+  USER_MFA {
+    UUID user_id PK
+    TEXT secret_ciphertext
+    TEXT pending_secret_ciphertext
+    TIMESTAMPTZ pending_expires_at
+    TIMESTAMPTZ enabled_at
+    BIGINT last_totp_step
+  }
+  USER_MFA_RECOVERY_CODES {
+    UUID id PK
+    UUID user_id FK
+    CHAR64 code_hash
+    TIMESTAMPTZ used_at
+  }
+  EMAIL_VERIFICATION_REQUESTS {
+    CHAR64 email_hash PK
+    TIMESTAMPTZ window_started_at
+    INTEGER request_count
+  }
+  API_CLIENT_RATE_LIMITS {
+    VARCHAR route_key
+    VARCHAR method_group
+    CHAR64 client_hash
+    TIMESTAMPTZ window_started_at
+    INTEGER request_count
+  }
+  AUDIT_CHAIN_HEADS {
+    SMALLINT id PK
+    BIGINT last_sequence
+    CHAR64 last_hash
+  }
+~~~
+
+Email-verification token records share auth_action_tokens with the EMAIL_VERIFY purpose; they are not a separate physical table. Hash-chain sequence columns are nullable for legacy audit rows.

@@ -132,8 +132,7 @@ public class PasswordRecoveryService {
         WHERE user_id=? AND purpose='PASSWORD_RESET' AND used_at IS NULL
         """, userId);
     db.update("DELETE FROM auth_tokens WHERE user_id=?", userId);
-    String email = db.queryForObject("SELECT email FROM app_users WHERE id=?", String.class, userId);
-    db.update("DELETE FROM auth_login_attempts WHERE email_hash=?", SecurityConfig.sha256(email));
+    // Login failure throttles are scoped to email/client pairs and expire automatically.
   }
 
   @Scheduled(fixedDelayString = "${WEDFLOW_AUTH_RECOVERY_CLEANUP_MS:3600000}")

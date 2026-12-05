@@ -6,7 +6,7 @@ A wedding-planning platform for couples, service vendors and administrators.
 
 | Module | Implementation |
 |---|---|
-| backend/ | Java 21, Spring Boot, PostgreSQL, Flyway V1–V14, opaque bearer authentication, Razorpay API/webhooks and notification outbox |
+| backend/ | Java 21, Spring Boot, PostgreSQL, Flyway V1–V17, opaque bearer authentication, Razorpay API/webhooks and notification outbox |
 | web/ | Responsive dependency-free JavaScript customer, vendor and administrator application, including password recovery |
 | docs/ | Architecture/deployment/ER diagrams, schema index, guarded migration script, maintenance/KT, UAT and security handover |
 
@@ -53,3 +53,8 @@ The GitHub Actions workflow is manual-only to control CI minutes. It provisions 
 
 
 Manual CodeQL workflow: [Java and JavaScript security analysis](.github/workflows/manual-security-analysis.yml). It is workflow_dispatch only and has not yet been executed for this branch.
+
+
+## Security controls added in the current review branch
+
+Email verification for new customer registrations; mandatory administrator TOTP MFA with one-time recovery codes and refund step-up; 30-minute idle sessions and session revocation; persistent global API read/write quotas; and hash-chained audit events with a scheduled integrity verifier. These are source implementations only until the Java/PostgreSQL and browser workflows have passed at the release SHA. See backend/DEPLOYMENT-BLOCKERS.md.

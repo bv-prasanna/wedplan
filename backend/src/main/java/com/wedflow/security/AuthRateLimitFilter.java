@@ -80,7 +80,11 @@ public class AuthRateLimitFilter extends OncePerRequestFilter {
     return !("/api/v1/auth/login".equals(path)
         || "/api/v1/auth/register".equals(path)
         || "/api/v1/auth/password-reset/request".equals(path)
-        || "/api/v1/auth/password-reset/confirm".equals(path));
+        || "/api/v1/auth/password-reset/confirm".equals(path)
+        || "/api/v1/auth/email-verification/request".equals(path)
+        || "/api/v1/auth/email-verification/confirm".equals(path)
+        || "/api/v1/auth/mfa/verify".equals(path)
+        || "/api/v1/auth/mfa/step-up".equals(path));
   }
 
   String clientAddress(HttpServletRequest request) {
@@ -121,7 +125,9 @@ public class AuthRateLimitFilter extends OncePerRequestFilter {
       FilterChain chain) throws ServletException, IOException {
     String route = request.getRequestURI();
     String requestId = String.valueOf(request.getAttribute("requestId"));
-    String addressHash = SecurityConfig.sha256(clientAddress(request));
+    String resolvedClientAddress=clientAddress(request);
+    request.setAttribute("clientAddress",resolvedClientAddress);
+    String addressHash = SecurityConfig.sha256(resolvedClientAddress);
     try {
       Boolean blocked = db.queryForObject(UPSERT, Boolean.class, route, addressHash, limitPerMinute);
       if (Boolean.TRUE.equals(blocked)) {

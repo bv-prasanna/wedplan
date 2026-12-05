@@ -28,3 +28,12 @@ Never commit production secrets. Use HTTPS, exact CORS origins, trusted proxy co
 ## Maintainer repository settings
 
 For this public repository, enable GitHub secret scanning and push protection, Dependabot alerts/security updates, and private vulnerability reporting under the repository security settings. The manual CodeQL workflow is available under Actions and must be run deliberately; a workflow file alone is not a scan result.
+
+
+## MFA and verification requirements
+
+- New account registrations must verify email before sign-in. Verification tokens are random, one-time, hash-only at rest and expire after 24 hours.
+- ADMIN/SUPER_ADMIN access is denied until TOTP enrollment and challenge verification are complete. TOTP secrets are AES-256-GCM encrypted; recovery codes are single-use hashes.
+- TOTP time-step replay is rejected; finance refund operations require a recent TOTP/recovery-code step-up.
+- Keep WEDFLOW_MFA_ENCRYPTION_KEY in a secret manager. It must be Base64 for exactly 32 random bytes; losing it prevents decrypting enrolled seeds and requires re-enrollment.
+- The audit hash chain is not externally anchored. It detects accidental/partial tampering but cannot prevent a database superuser from rewriting all rows and the head.

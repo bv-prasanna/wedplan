@@ -170,3 +170,26 @@ The browser Content-Security-Policy intentionally restricts connect-src to same-
 6. Retain test reports, release SHA, DB migration history, backup/restore evidence and UAT signoff.
 
 [BuildPro comparison](SECURITY-BASELINE-BUILDPRO.md) · [ASVS remediation matrix](SECURITY-REMEDIATION-MATRIX.md) · [Security test matrix](SECURITY-TEST-MATRIX.md) · [V1–V14 schema](SCHEMA_INDEX.md).
+
+
+## 14. Identity, MFA, session and audit-chain operations
+
+- WEDFLOW_MFA_ENCRYPTION_KEY: Base64 for 32 cryptographically random bytes. It encrypts administrator TOTP seeds using AES-256-GCM. Keep the same key through restarts and backups; never commit it. A missing/invalid key makes MFA enrollment/verification fail closed.
+- WEDFLOW_API_READ_RATE_LIMIT_PER_MINUTE: default 300, allowed 10–10000.
+- WEDFLOW_API_WRITE_RATE_LIMIT_PER_MINUTE: default 120, allowed 10–5000.
+- WEDFLOW_AUTH_RATE_LIMIT_PER_MINUTE: default 20 for login/register/recovery/email-verification/MFA endpoints.
+- Existing administrator accounts are grandfathered as email-verified by V15 but must enroll TOTP at their next login. Controlled super-admin bootstrap is verified out-of-band through deployment secrets; use an actual monitored mailbox.
+- Existing access tokens are not MFA-verified after V15. Re-login is required; administrator tokens enter the restricted enrollment/challenge flow.
+
+### Operator runbook
+
+1. Generate a 32-byte random MFA encryption key and store its Base64 value in the secret manager. Record only the secret reference and rotation owner in the release ticket.
+2. Back up PostgreSQL and prove restore to an isolated instance. Apply V15–V17 using the guarded migration process; verify Flyway history and schema constraints.
+3. Verify the admin first-login setup token can call only /account/mfa/enroll and /account/mfa/confirm. Confirm TOTP and securely store the one-time recovery codes.
+4. Sign out and sign in again; verify a challenge token cannot read admin APIs and valid TOTP/recovery code yields an access token.
+5. Verify the refund workflow requires a fresh /auth/mfa/step-up proof. Do not share recovery codes with support or store them in tickets.
+6. Check GET /api/v1/account/sessions, revoke-one and revoke-others behavior, and verify a session becomes invalid after 30 minutes idle.
+7. Check GET /api/v1/admin/audit/integrity and scheduled verification. Investigate any invalid chain immediately; preserve database logs and backups before attempting repair.
+8. Exercise global read/write quotas with controlled load. Tune only through approved environment values; do not disable fail-closed behavior to mask database failures.
+
+**Limitations:** pre-V17 audit rows are not hash-chained; a database superuser can rewrite the current chain and head because there is no external immutable anchor. This is tamper-evident, not WORM/immutable audit storage.

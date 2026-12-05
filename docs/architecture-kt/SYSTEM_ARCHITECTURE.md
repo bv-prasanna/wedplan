@@ -1,6 +1,6 @@
 # WedFlow — system architecture and event lifecycles
 
-**Source reviewed:** `bv-prasanna/wedplan` on 10 November 2026. These diagrams describe the code in `backend/`, `web/` and Flyway migrations **V1–V12**; they are not confirmation of deployed infrastructure, passing CI or complete SRS coverage.
+**Source reviewed:** `bv-prasanna/wedplan` on 10 November 2026. These diagrams describe the code in `backend/`, `web/` and Flyway migrations **V1–V17**; they are not confirmation of deployed infrastructure, passing CI or complete SRS coverage.
 
 ## Application architecture
 
@@ -109,3 +109,12 @@ sequenceDiagram
 - Razorpay secrets remain server-side; checkout and webhook status are verified server-side. Browser checkout callback is not proof of capture.
 
 See [BuildPro security comparison](SECURITY-BASELINE-BUILDPRO.md), [ASVS remediation matrix](SECURITY-REMEDIATION-MATRIX.md) and [security test matrix](SECURITY-TEST-MATRIX.md). Source presence is not a penetration-test or production certification.
+
+
+## Identity and security lifecycle (V15–V17)
+
+- New customer registrations create an unverified identity and dispatch a one-time email-verification code after commit. Existing accounts are grandfathered as verified by migration; controlled super-admin bootstrap is verified out-of-band.
+- Administrator authentication is a two-step flow: password login returns a short-lived restricted setup/challenge token; only successful TOTP verification produces a normal admin access token. TOTP seeds are AES-GCM encrypted at rest; ten one-time recovery codes are hashed, and TOTP time-step replay is rejected.
+- Opaque sessions have a 120-minute absolute TTL and a 30-minute inactivity window. The backend exposes session inventory and user-scoped revocation operations.
+- The auth-specific limiter protects identity endpoints; a second persistent API limiter applies read/write quotas per hashed client and resource group.
+- New audit rows append to a transaction-locked SHA-256 chain. The integrity endpoint and scheduled monitor compare each event to the previous hash and the stored head. V1–V16 audit history remains unverified; external immutable anchoring is not implemented.

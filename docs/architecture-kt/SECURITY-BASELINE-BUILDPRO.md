@@ -68,3 +68,8 @@ BuildPro's current backend CI uses PostgreSQL 17 Alpine, Java 21 and Maven. The 
 - [OWASP ASVS 5.0.0](https://asvs.owasp.org/) — security requirements and verification framework.
 - [OWASP Logging Cheat Sheet](https://cheatsheetseries.owasp.org/cheatsheets/Logging_Cheat_Sheet.html) — security event logging, sensitive-data exclusion and verification.
 - [OWASP Authorization Cheat Sheet](https://cheatsheetseries.owasp.org/cheatsheets/Authorization_Cheat_Sheet.html) — server-side authorization and deny-by-default.
+
+
+## WedFlow continuation — additional parity controls
+
+The review branch now adds verified-email registration, mandatory TOTP MFA for privileged administrators, hashed one-time recovery codes, TOTP replay prevention, restricted MFA setup/challenge tokens, a fresh step-up for refund approval, idle session expiry/revocation, persistent global API quotas and a hash-linked audit chain. These extend BuildPro's existing role/owner checks and per-client authentication throttling. They remain source-level implementations pending PostgreSQL/browser/provider tests; the audit chain is not externally immutable and legacy rows are unverified.

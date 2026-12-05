@@ -31,3 +31,12 @@ Access tokens are kept in per-tab sessionStorage (not persistent localStorage). 
 The browser may send optional, short-lived client-reported geolocation headers on mutating API requests only after the user enables location. Client coordinates are not trusted proof of presence; denied or missing GPS must not block the business action. See the security remediation matrix and BuildPro comparison.
 
 This is not a certified production application. Verify authentication/recovery, real CORS/CSP, payment provider, role boundaries, accessibility and mobile behavior before release.
+
+
+## Email verification and administrator MFA
+
+- New registration displays a verification route; enter the 64-character code received by email. A resend request uses the same generic response for known and unknown accounts.
+- Administrator first login opens the authenticator setup route. Add the displayed Base32 secret to an authenticator app, confirm a six-digit code and save the ten recovery codes privately.
+- Later administrator logins require a six-digit authenticator code or an unused recovery code.
+- Finance refund submission requires a fresh authenticator step-up; the proof lasts 10 minutes.
+- Session inventory and revocation are available through the account sessions APIs; the browser token remains in per-tab sessionStorage and is JavaScript-readable.

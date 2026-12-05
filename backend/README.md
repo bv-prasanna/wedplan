@@ -14,7 +14,7 @@
     mvn -B clean verify
     mvn spring-boot:run
 
-Flyway migrations are V1 through V14. Review the guarded migration script and operator runbook before any controlled deployment.
+Flyway migrations are V1 through V17 (source only; confirm the target database history before release). Review the guarded migration script and operator runbook before any controlled deployment.
 
 ## Authentication and authorization
 
@@ -50,3 +50,12 @@ The backend verification and CodeQL security-analysis workflows are dispatch-onl
 
 
 Manual CodeQL workflow: [Java and JavaScript security analysis](../.github/workflows/manual-security-analysis.yml). It is workflow_dispatch only and has not yet been executed for this branch.
+
+
+## Identity, MFA and session configuration
+
+- New customer accounts require email verification before sign-in. Verification codes are one-time, 24-hour and hash-only in PostgreSQL; resend responses are generic.
+- ADMIN/SUPER_ADMIN accounts must enroll a TOTP authenticator. Set WEDFLOW_MFA_ENCRYPTION_KEY to Base64 of exactly 32 random bytes; it is required to encrypt/decrypt TOTP seeds with AES-256-GCM. Do not rotate or lose it without an MFA re-enrollment plan.
+- Access sessions expire after 30 minutes idle and the configured absolute token TTL (default 120 minutes). GET /api/v1/account/sessions, DELETE /api/v1/account/sessions/{id}, and POST /api/v1/account/sessions/revoke-others manage sessions.
+- Global API quotas default to 300 GET and 120 write requests per minute per client/resource group; override with WEDFLOW_API_READ_RATE_LIMIT_PER_MINUTE and WEDFLOW_API_WRITE_RATE_LIMIT_PER_MINUTE.
+- New audit events are hash-chained; the admin integrity endpoint is GET /api/v1/admin/audit/integrity. Pre-V17 rows are unverified and a DB superuser can recompute an unanchored chain.

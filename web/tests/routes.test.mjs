@@ -67,3 +67,17 @@ test("access tokens are kept in tab-scoped session storage",()=>{
  assert.match(app,/sessionStorage\.setItem\("wedflow_token"/);
  assert.doesNotMatch(app,/localStorage\.(setItem|getItem)\(["']wedflow_token/);
 });
+
+test("email verification and administrator MFA are required before privileged workspaces",()=>{
+ for(const route of ["verify-email","mfa-setup","mfa-challenge"]) assert.ok(app.includes('route==="'+route+'"'));
+ assert.match(app,/email-verification\/confirm/);
+ assert.match(app,/email-verification\/request/);
+ assert.match(app,/mfa\/verify/);
+ assert.match(app,/mfa\/step-up/);
+ assert.match(app,/mfaSetupRequired/);
+ assert.match(app,/mfaRequired/);
+});
+test("financial refund submission requires a fresh authenticator step-up",()=>{
+ assert.match(app,/name="stepUpCode"/);
+ assert.match(app,/auth\/mfa\/step-up/);
+});

@@ -25,6 +25,9 @@ import org.springframework.security.access.AccessDeniedException;
 public class ApiErrorHandler {
  private static final Logger LOG=LoggerFactory.getLogger(ApiErrorHandler.class);
  private ResponseEntity<ProblemDetail> problem(HttpStatus status,String detail,HttpServletRequest request){
+  return problem(status,detail,request,null);
+ }
+ private ResponseEntity<ProblemDetail> problem(HttpStatus status,String detail,HttpServletRequest request,String overrideCode){
   ProblemDetail body=ProblemDetail.forStatusAndDetail(status,detail);
   body.setProperty("requestId",request.getAttribute("requestId"));
   String code=switch(status.value()){
@@ -42,7 +45,7 @@ public class ApiErrorHandler {
    case 503 -> "SERVICE_UNAVAILABLE";
    default -> status.is5xxServerError()?"SERVER_ERROR":"REQUEST_ERROR";
   };
-  body.setProperty("code",code);
+  body.setProperty("code",overrideCode==null?code:overrideCode);
   ResponseEntity.BodyBuilder response=ResponseEntity.status(status).header("Cache-Control","no-store");
   if(status==HttpStatus.TOO_MANY_REQUESTS)response.header("Retry-After","900");
   return response.body(body);
@@ -55,7 +58,15 @@ public class ApiErrorHandler {
   if(detail==null||detail.isBlank()||detail.length()>180||
      detail.matches("(?is).*(exception|stacktrace|password|secret|token|jdbc|sql|<|>).*"))
      detail=status.is5xxServerError()?"The service could not complete the request. Please use the support reference.":status.getReasonPhrase();
-  return problem(status,detail,request);
+  String overrideCode=null;
+  if("EMAIL_NOT_VERIFIED".equals(ex.getReason())) {
+   overrideCode="EMAIL_NOT_VERIFIED";
+   detail="Verify your email address before signing in.";
+  } else if("STEP_UP_REQUIRED".equals(ex.getReason())) {
+   overrideCode="STEP_UP_REQUIRED";
+   detail="Confirm your authenticator code before approving this financial action.";
+  }
+  return problem(status,detail,request,overrideCode);
  }
  @ExceptionHandler(MethodArgumentNotValidException.class)
  public ResponseEntity<ProblemDetail> invalid(MethodArgumentNotValidException ex,HttpServletRequest request){

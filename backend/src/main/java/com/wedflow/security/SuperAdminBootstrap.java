@@ -54,7 +54,7 @@ public class SuperAdminBootstrap implements ApplicationRunner {
      Integer existing=db.queryForObject("SELECT COUNT(*) FROM app_users WHERE email=?",Integer.class,canonical);
      if(existing!=null && existing>0)
        throw new IllegalStateException("Bootstrap account already exists as non-admin; manual review required");
-     db.update("INSERT INTO app_users(id,email,password_hash,role) VALUES(?,?,?,?)",
+     db.update("INSERT INTO app_users(id,email,password_hash,role,email_verified_at) VALUES(?,?,?,? ,CURRENT_TIMESTAMP)",
        UUID.randomUUID(),canonical,encoder.encode(password),"SUPER_ADMIN");
      LOG.warn("Initial super administrator created; remove bootstrap secrets from deployment settings");
    });

@@ -11,7 +11,7 @@
 - Request body 1 MiB limit (including chunked bodies), 16 KiB request-header limit, safe 413 and problem responses, request/correlation IDs, API telemetry and security event logs.
 - Exact CORS allowlist, static CSP/HSTS/browser headers, Actuator health/info only and hidden health details.
 - Razorpay order/webhook/refund controls, payment event idempotency and reconciliation workflow; no live provider test is claimed.
-- Flyway V1–V14, security comparison with BuildPro, ASVS remediation matrix, security test matrix, SECURITY.md, Dependabot configuration and updated deployment/KT documents.
+- Flyway V1–V17, security comparison with BuildPro, ASVS remediation matrix, security test matrix, SECURITY.md, Dependabot configuration and updated deployment/KT documents.
 
 ## Source versus execution evidence
 
@@ -20,7 +20,7 @@
 | Security changes on review branch | Yes; verify current branch head SHA |
 | Web JavaScript syntax / unit tests | Not executed in this environment after latest edits |
 | Java 21 Maven compile / JUnit | Not executed |
-| PostgreSQL 16 Flyway V1–V14 and integration tests | Not executed |
+| PostgreSQL 16 Flyway V1–V17 and integration tests | Not executed |
 | JaCoCo coverage | Not measured |
 | Brevo password reset email delivery | Not verified |
 | Browser CSP/CORS/accessibility and recovery UX | Not verified |
@@ -45,3 +45,15 @@ Vendor settlements/payouts, planner collaborators, itemized quote versions, gues
 Run the manual workflow against PostgreSQL 16, retain Surefire/JaCoCo/Node reports and inspect migration history at the release SHA. Do not deploy without a tested backup/restore and signed UAT.
 
 [Security baseline](../docs/architecture-kt/SECURITY-BASELINE-BUILDPRO.md) · [Security matrix](../docs/architecture-kt/SECURITY-REMEDIATION-MATRIX.md) · [Security tests](../docs/architecture-kt/SECURITY-TEST-MATRIX.md) · [Architecture](../docs/architecture-kt/SYSTEM_ARCHITECTURE.md) · [Deployment](../docs/architecture-kt/DEPLOYMENT_TOPOLOGIES.md) · [ER](../docs/architecture-kt/ER_FULL_DOMAIN.md) · [Schema](../docs/architecture-kt/SCHEMA_INDEX.md) · [Maintenance/KT](../docs/architecture-kt/DEPLOYMENT_MAINTENANCE_KT.md).
+
+
+## Security hardening added in the continuation
+
+- Email verification for new accounts, generic resend response, 24-hour one-time code and grandfathered pre-existing accounts.
+- Mandatory TOTP MFA for ADMIN/SUPER_ADMIN, AES-256-GCM encrypted secrets, one-time hashed recovery codes, TOTP replay prevention, restricted setup/challenge tokens and 10-minute financial step-up.
+- 30-minute idle session expiry, session inventory and revoke-one/revoke-others APIs; 120-minute absolute access-token ceiling remains configurable.
+- Persistent global read/write API quotas, with hashed client identifiers and fail-closed database behavior.
+- New audit events use a transaction-locked SHA-256 hash chain with scheduled integrity checks and an administrator status endpoint. Pre-V17 events are legacy/unverified; no external immutable anchor exists.
+- Login failure throttling is scoped to email/client pairs so one hostile client cannot impose a victim-wide account lockout.
+
+**Verification remains outstanding:** Java/Maven and PostgreSQL Flyway integration, Node test suite, CodeQL/SCA, real Brevo delivery, browser MFA/session UAT, Razorpay sandbox and independent penetration testing have not been executed for this new head. Do not promote this source branch to production until all mandatory gates pass.

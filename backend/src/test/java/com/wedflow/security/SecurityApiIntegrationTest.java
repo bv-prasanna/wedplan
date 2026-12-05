@@ -50,7 +50,9 @@ class SecurityApiIntegrationTest {
     try {
       mvc.perform(post("/api/v1/auth/register").contentType(MediaType.APPLICATION_JSON)
               .content(mapper.writeValueAsString(java.util.Map.of("email", email, "password", password))))
-          .andExpect(status().isCreated());
+          .andExpect(status().isAccepted());
+
+      db.update("UPDATE app_users SET email_verified_at=CURRENT_TIMESTAMP WHERE email=?",email);
 
       String tokenBody = mvc.perform(post("/api/v1/auth/login").contentType(MediaType.APPLICATION_JSON)
               .content(mapper.writeValueAsString(java.util.Map.of("email", email, "password", password))))
@@ -70,6 +72,27 @@ class SecurityApiIntegrationTest {
       db.update("DELETE FROM auth_tokens WHERE user_id IN (SELECT id FROM app_users WHERE email=?)", email);
       db.update("DELETE FROM app_users WHERE email=?", email);
       db.update("DELETE FROM auth_login_attempts WHERE email_hash=?", SecurityConfig.sha256(email));
+    }
+  }
+
+  @Test
+  void newRegistrationCannotSignInUntilEmailIsVerified() throws Exception {
+    String email="unverified-"+UUID.randomUUID()+"@example.com";
+    String password="Wedding-Security-2026!";
+    try {
+      mvc.perform(post("/api/v1/auth/register").contentType(MediaType.APPLICATION_JSON)
+              .content(mapper.writeValueAsString(java.util.Map.of("email",email,"password",password))))
+          .andExpect(status().isAccepted());
+      mvc.perform(post("/api/v1/auth/login").contentType(MediaType.APPLICATION_JSON)
+              .content(mapper.writeValueAsString(java.util.Map.of("email",email,"password",password))))
+          .andExpect(status().isForbidden()).andExpect(jsonPath("$.code").value("EMAIL_NOT_VERIFIED"));
+      mvc.perform(post("/api/v1/auth/email-verification/request").contentType(MediaType.APPLICATION_JSON)
+              .content(mapper.writeValueAsString(java.util.Map.of("email",email))))
+          .andExpect(status().isAccepted()).andExpect(jsonPath("$.message").value(
+              "If the account exists and needs verification, instructions will be sent to its email address."));
+    } finally {
+      db.update("DELETE FROM auth_action_tokens WHERE user_id IN (SELECT id FROM app_users WHERE email=?)",email);
+      db.update("DELETE FROM app_users WHERE email=?",email);
     }
   }
 

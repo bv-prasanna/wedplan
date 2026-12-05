@@ -1,6 +1,7 @@
 package com.wedflow.payment;
 
 import com.wedflow.security.SecurityConfig;
+import com.wedflow.security.StepUpAuthorization;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.*;
 import org.springframework.http.HttpStatus;
@@ -24,7 +25,8 @@ import java.util.UUID;
 @RequestMapping("/api/v1/weddings/{weddingId}/refunds")
 public class RefundController {
   private final JdbcTemplate db;
-  public RefundController(JdbcTemplate db){this.db=db;}
+  private final StepUpAuthorization stepUp;
+  public RefundController(JdbcTemplate db,StepUpAuthorization stepUp){this.db=db;this.stepUp=stepUp;}
   public record RefundRequest(@NotNull UUID paymentId,
       @Positive long amountPaise,
       @PositiveOrZero long deductionPaise,
@@ -42,6 +44,8 @@ public class RefundController {
   @Transactional
   public Map<String,Object> refund(@PathVariable UUID weddingId,@Valid @RequestBody RefundRequest input){
     requireAdmin();
+    if(!stepUp.isRecent())
+      throw new ResponseStatusException(HttpStatus.FORBIDDEN,"STEP_UP_REQUIRED");
     if(!input.requestKey().matches("[A-Za-z0-9_-]{8,80}"))
       throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"Invalid request reference");
     var rows=db.query("""

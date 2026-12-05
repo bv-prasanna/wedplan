@@ -2,6 +2,8 @@ package com.wedflow.api;
 
 import com.wedflow.security.SecurityConfig;
 import com.wedflow.security.LoginAttemptService;
+import com.wedflow.security.EmailVerificationService;
+import com.wedflow.security.SessionTokenService;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.Email;
@@ -9,8 +11,8 @@ import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Size;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
-import org.springframework.dao.DuplicateKeyException;
 import org.springframework.http.HttpStatus;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.security.crypto.password.PasswordEncoder;
@@ -19,10 +21,7 @@ import org.springframework.web.bind.annotation.*;
 import org.springframework.web.server.ResponseStatusException;
 
 import java.nio.charset.StandardCharsets;
-import java.security.SecureRandom;
-import java.time.Duration;
-import java.time.Instant;
-import java.util.HexFormat;
+import java.sql.Timestamp;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -31,104 +30,127 @@ import java.util.UUID;
 @RestController
 @RequestMapping("/api/v1/auth")
 public class AuthController {
-  private static final Logger LOG = LoggerFactory.getLogger(AuthController.class);
-  // BCrypt uses at most 72 UTF-8 bytes. Reject longer inputs rather than
-  // silently accepting distinct passwords that share the same bcrypt prefix.
-  private static final int BCRYPT_MAX_PASSWORD_BYTES = 72;
-
+  private static final Logger LOG=LoggerFactory.getLogger(AuthController.class);
+  private static final int BCRYPT_MAX_PASSWORD_BYTES=72;
   private final JdbcTemplate db;
   private final PasswordEncoder encoder;
   private final LoginAttemptService attempts;
-  private final SecureRandom random = new SecureRandom();
-  private final String dummyPasswordHash;
+  private final EmailVerificationService verification;
+  private final SessionTokenService tokens;
   private final long accessTokenTtlMinutes;
+  private final String dummyPasswordHash;
 
-  public AuthController(JdbcTemplate db, PasswordEncoder encoder,
-      LoginAttemptService attempts,
+  private record LoginUser(UUID id,String passwordHash,String role,Timestamp emailVerifiedAt) {}
+
+  @Autowired
+  public AuthController(JdbcTemplate db,PasswordEncoder encoder,LoginAttemptService attempts,
+      EmailVerificationService verification,SessionTokenService tokens,
       @Value("${wedflow.security.access-token-ttl-minutes:120}") long accessTokenTtlMinutes) {
-    if (accessTokenTtlMinutes < 5 || accessTokenTtlMinutes > 1440) {
+    if(accessTokenTtlMinutes<5||accessTokenTtlMinutes>1440)
       throw new IllegalStateException("WEDFLOW_ACCESS_TOKEN_TTL_MINUTES must be between 5 and 1440");
-    }
-    this.db = db;
-    this.encoder = encoder;
-    this.attempts = attempts;
-    this.accessTokenTtlMinutes = accessTokenTtlMinutes;
-    // Perform one bcrypt comparison for unknown accounts too, reducing the
-    // account-enumeration timing difference between existing and absent emails.
-    this.dummyPasswordHash = encoder.encode(UUID.randomUUID() + UUID.randomUUID().toString());
+    this.db=db;this.encoder=encoder;this.attempts=attempts;this.verification=verification;
+    this.tokens=tokens;this.accessTokenTtlMinutes=accessTokenTtlMinutes;
+    this.dummyPasswordHash=encoder.encode(UUID.randomUUID()+UUID.randomUUID().toString());
   }
 
-  public record Credentials(
-      @NotBlank @Email @Size(max = 254) String email,
-      @NotBlank @Size(min = 12, max = 128) String password) {}
-  public record TokenResponse(String accessToken, String tokenType, long expiresInSeconds) {}
+  /** Compatibility constructor for focused unit tests. */
+  public AuthController(JdbcTemplate db,PasswordEncoder encoder,LoginAttemptService attempts,long ttl) {
+    this(db,encoder,attempts,null,null,ttl);
+  }
+
+  public record Credentials(@NotBlank @Email @Size(max=254) String email,
+      @NotBlank @Size(min=12,max=128) String password) {}
+  public record TokenResponse(String accessToken,String tokenType,long expiresInSeconds,
+      boolean mfaRequired,boolean mfaSetupRequired) {
+    public TokenResponse(String accessToken,String tokenType,long expiresInSeconds) {
+      this(accessToken,tokenType,expiresInSeconds,false,false);
+    }
+  }
 
   private static boolean bcryptCompatible(String password) {
-    return password != null && password.getBytes(StandardCharsets.UTF_8).length <= BCRYPT_MAX_PASSWORD_BYTES;
+    return password!=null&&password.getBytes(StandardCharsets.UTF_8).length<=BCRYPT_MAX_PASSWORD_BYTES;
   }
 
   @PostMapping("/register")
-  @ResponseStatus(HttpStatus.CREATED)
+  @ResponseStatus(HttpStatus.ACCEPTED)
   @Transactional
-  public Map<String, String> register(@Valid @RequestBody Credentials in) {
-    if (!bcryptCompatible(in.password())) {
-      throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
-          "Password must not exceed 72 UTF-8 bytes.");
-    }
-    UUID id = UUID.randomUUID();
-    String email = in.email().trim().toLowerCase(Locale.ROOT);
-    try {
-      db.update("INSERT INTO app_users(id,email,password_hash,role) VALUES(?,?,?,?)",
-          id, email, encoder.encode(in.password()), "CUSTOMER");
-    } catch (DuplicateKeyException e) {
-      throw new ResponseStatusException(HttpStatus.CONFLICT, "Account already exists");
-    }
-    return Map.of("id", id.toString(), "email", email);
+  public Map<String,String> register(@Valid @RequestBody Credentials in,HttpServletRequest request) {
+    if(!bcryptCompatible(in.password()))
+      throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"Password must not exceed 72 UTF-8 bytes.");
+    UUID id=UUID.randomUUID();
+    String email=in.email().trim().toLowerCase(Locale.ROOT);
+    int inserted=db.update("""
+        INSERT INTO app_users(id,email,password_hash,role)
+        VALUES(?,?,?,'CUSTOMER')
+        ON CONFLICT(email) DO NOTHING
+        """,id,email,encoder.encode(in.password()));
+    if(inserted==1&&verification!=null)
+      verification.requestForUser(id,email,String.valueOf(request.getAttribute("requestId")));
+    return Map.of("message",
+        "If this address can be registered, verification instructions will be sent to its email address.");
   }
 
+  /** Compatibility helper for focused unit tests. */
+  public Map<String,String> register(Credentials in) { return register(in,null); }
+
   @PostMapping("/login")
-  public TokenResponse login(@Valid @RequestBody Credentials in, HttpServletRequest request) {
-    String email = in.email().trim().toLowerCase(Locale.ROOT);
-    String requestId = String.valueOf(request.getAttribute("requestId"));
-    try {
-      attempts.check(email);
-    } catch (ResponseStatusException blocked) {
-      LOG.warn("security_event=login_account_throttled requestId={}", requestId);
-      throw blocked;
+  public TokenResponse login(@Valid @RequestBody Credentials in,HttpServletRequest request) {
+    String email=in.email().trim().toLowerCase(Locale.ROOT);
+    String requestId=String.valueOf(request.getAttribute("requestId"));
+    Object resolved=request.getAttribute("clientAddress");
+    String clientAddress=resolved instanceof String value?value:request.getRemoteAddr();
+    if(clientAddress==null||clientAddress.isBlank())clientAddress="unknown";
+    attempts.check(email,clientAddress);
+
+    List<LoginUser> users=db.query("""
+        SELECT id,password_hash,role,email_verified_at
+        FROM app_users WHERE email=?
+        """,(rs,n)->new LoginUser(rs.getObject("id",UUID.class),rs.getString("password_hash"),
+            rs.getString("role"),rs.getTimestamp("email_verified_at")),email);
+    String hash=users.isEmpty()?dummyPasswordHash:users.get(0).passwordHash();
+    String candidate=bcryptCompatible(in.password())?in.password():"invalid-password-over-bcrypt-byte-limit";
+    boolean matches=encoder.matches(candidate,hash);
+    if(users.isEmpty()||!bcryptCompatible(in.password())||!matches) {
+      attempts.failed(email,clientAddress);
+      LOG.warn("security_event=login_failed requestId={} reason=INVALID_CREDENTIALS",requestId);
+      throw new ResponseStatusException(HttpStatus.UNAUTHORIZED,"Invalid credentials");
     }
 
-    var users = db.query("SELECT id,password_hash FROM app_users WHERE email=?",
-        (rs, n) -> Map.entry(rs.getObject("id", UUID.class), rs.getString("password_hash")), email);
-    String hash = users.isEmpty() ? dummyPasswordHash : users.get(0).getValue();
-    String candidate = bcryptCompatible(in.password())
-        ? in.password() : "invalid-password-over-bcrypt-byte-limit";
-    boolean passwordMatches = encoder.matches(candidate, hash);
-    if (users.isEmpty() || !bcryptCompatible(in.password()) || !passwordMatches) {
-      attempts.failed(email);
-      LOG.warn("security_event=login_failed requestId={} reason=INVALID_CREDENTIALS", requestId);
-      throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Invalid credentials");
+    LoginUser user=users.get(0);
+    attempts.succeeded(email,clientAddress);
+    if(user.emailVerifiedAt()==null) {
+      LOG.warn("security_event=login_blocked_unverified_email requestId={}",requestId);
+      throw new ResponseStatusException(HttpStatus.FORBIDDEN,"EMAIL_NOT_VERIFIED");
     }
 
-    byte[] bytes = new byte[32];
-    random.nextBytes(bytes);
-    String token = HexFormat.of().formatHex(bytes);
-    Instant expiresAt = Instant.now().plus(Duration.ofMinutes(accessTokenTtlMinutes));
-    db.update("INSERT INTO auth_tokens(id,user_id,token_hash,expires_at) VALUES(?,?,?,?)",
-        UUID.randomUUID(), users.get(0).getKey(), SecurityConfig.sha256(token),
-        java.sql.Timestamp.from(expiresAt));
-    attempts.succeeded(email);
-    LOG.info("security_event=login_succeeded requestId={}", requestId);
-    return new TokenResponse(token, "Bearer", Duration.ofMinutes(accessTokenTtlMinutes).toSeconds());
+    boolean administrator="ADMIN".equals(user.role())||"SUPER_ADMIN".equals(user.role());
+    if(administrator) {
+      Boolean enabled=db.query("SELECT enabled_at IS NOT NULL FROM user_mfa WHERE user_id=?",
+          (rs,n)->rs.getBoolean(1),user.id()).stream().findFirst().orElse(false);
+      if(tokens==null)throw new IllegalStateException("Session token service is unavailable");
+      if(!enabled) {
+        SessionTokenService.IssuedToken issued=tokens.issue(user.id(),"MFA_SETUP",15,false);
+        LOG.info("security_event=admin_mfa_enrollment_required requestId={}",requestId);
+        return new TokenResponse(issued.accessToken(),"Bearer",issued.expiresInSeconds(),false,true);
+      }
+      SessionTokenService.IssuedToken issued=tokens.issue(user.id(),"MFA_CHALLENGE",5,false);
+      LOG.info("security_event=admin_mfa_challenge_required requestId={}",requestId);
+      return new TokenResponse(issued.accessToken(),"Bearer",issued.expiresInSeconds(),true,false);
+    }
+
+    if(tokens==null)throw new IllegalStateException("Session token service is unavailable");
+    SessionTokenService.IssuedToken issued=tokens.issue(user.id(),"ACCESS",accessTokenTtlMinutes,false);
+    LOG.info("security_event=login_succeeded requestId={}",requestId);
+    return new TokenResponse(issued.accessToken(),"Bearer",issued.expiresInSeconds(),false,false);
   }
 
   @PostMapping("/logout")
   @ResponseStatus(HttpStatus.NO_CONTENT)
   @Transactional
-  public void logout(@RequestHeader(value = "Authorization", required = false) String authorization) {
-    if (authorization == null || !authorization.startsWith("Bearer ")) {
+  public void logout(@RequestHeader(value="Authorization",required=false) String authorization) {
+    if(authorization==null||!authorization.startsWith("Bearer "))
       throw new ResponseStatusException(HttpStatus.UNAUTHORIZED);
-    }
     db.update("DELETE FROM auth_tokens WHERE token_hash=? AND user_id=?",
-        SecurityConfig.sha256(authorization.substring(7)), SecurityConfig.currentUser());
+        SecurityConfig.sha256(authorization.substring(7)),SecurityConfig.currentUser());
   }
 }

@@ -44,6 +44,7 @@ import java.util.HexFormat;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import java.time.Instant;
 
 @Configuration
 @EnableMethodSecurity
@@ -119,6 +120,20 @@ public class SecurityConfig {
   }
 
   @Bean
+  ApiRateLimitFilter apiRateLimitFilter(JdbcTemplate db,ObjectMapper mapper,AuthRateLimitFilter addressResolver,
+      @Value("${WEDFLOW_API_READ_RATE_LIMIT_PER_MINUTE:300}") int readLimit,
+      @Value("${WEDFLOW_API_WRITE_RATE_LIMIT_PER_MINUTE:120}") int writeLimit) {
+    return new ApiRateLimitFilter(db,mapper,addressResolver,readLimit,writeLimit);
+  }
+
+  @Bean
+  FilterRegistrationBean<ApiRateLimitFilter> apiRateLimitServletRegistration(ApiRateLimitFilter filter) {
+    FilterRegistrationBean<ApiRateLimitFilter> registration=new FilterRegistrationBean<>(filter);
+    registration.setEnabled(false);
+    return registration;
+  }
+
+  @Bean
   FilterRegistrationBean<BearerFilter> bearerServletRegistration(BearerFilter filter) {
     FilterRegistrationBean<BearerFilter> registration = new FilterRegistrationBean<>(filter);
     registration.setEnabled(false);
@@ -126,8 +141,8 @@ public class SecurityConfig {
   }
 
   @Bean
-  SecurityFilterChain security(HttpSecurity http, BearerFilter bearer,
-      AuthRateLimitFilter rateLimit, ObjectMapper mapper) throws Exception {
+  SecurityFilterChain security(HttpSecurity http,BearerFilter bearer,
+      AuthRateLimitFilter rateLimit,ApiRateLimitFilter apiRateLimit,ObjectMapper mapper) throws Exception {
     return http
         // Stateless bearer tokens are sent in Authorization, never ambient cookies.
         .csrf(csrf -> csrf.disable())
@@ -168,15 +183,32 @@ public class SecurityConfig {
         .authorizeHttpRequests(a -> a
             .requestMatchers(HttpMethod.POST, "/api/v1/auth/register", "/api/v1/auth/login",
                 "/api/v1/auth/password-reset/request", "/api/v1/auth/password-reset/confirm",
+                "/api/v1/auth/email-verification/request", "/api/v1/auth/email-verification/confirm",
                 "/api/v1/razorpay/webhook").permitAll()
             .requestMatchers(HttpMethod.GET, "/api/v1/vendors", "/actuator/health/**").permitAll()
             .anyRequest().authenticated())
         .addFilterBefore(rateLimit, UsernamePasswordAuthenticationFilter.class)
-        .addFilterAfter(bearer, AuthRateLimitFilter.class)
+        .addFilterAfter(apiRateLimit, AuthRateLimitFilter.class)
+        .addFilterAfter(bearer, ApiRateLimitFilter.class)
         .httpBasic(b -> b.disable())
         .formLogin(f -> f.disable())
         .logout(l -> l.disable())
         .build();
+  }
+
+  public record SessionDetails(UUID tokenId,boolean mfaVerified,Instant mfaVerifiedAt,String tokenKind) {}
+  private record SessionInfo(UUID tokenId,UUID userId,String role,String tokenKind,
+      boolean mfaVerified,Instant mfaVerifiedAt,Instant lastUsedAt) {}
+
+  public static SessionDetails currentSessionDetails() {
+    var auth=SecurityContextHolder.getContext().getAuthentication();
+    return auth!=null&&auth.getDetails() instanceof SessionDetails details?details:null;
+  }
+
+  public static UUID currentTokenId() {
+    SessionDetails details=currentSessionDetails();
+    if(details==null)throw new ResponseStatusException(HttpStatus.UNAUTHORIZED);
+    return details.tokenId();
   }
 
   public static UUID currentUser() {
@@ -213,49 +245,87 @@ public class SecurityConfig {
     }
 
     @Override
-    protected void doFilterInternal(HttpServletRequest req, HttpServletResponse res,
-        FilterChain chain) throws IOException, ServletException {
+    protected void doFilterInternal(HttpServletRequest req,HttpServletResponse res,
+        FilterChain chain) throws IOException,ServletException {
       SecurityContextHolder.clearContext();
       try {
-        String value = req.getHeader("Authorization");
-        if (value != null && value.startsWith("Bearer ")) {
-          String token = value.substring(7);
-          if (token.matches("[0-9a-f]{64}")) {
+        String value=req.getHeader("Authorization");
+        if(value!=null&&value.startsWith("Bearer ")) {
+          String token=value.substring(7);
+          if(token.matches("[0-9a-f]{64}")) {
             try {
-              List<Map.Entry<UUID, String>> users = db.query("""
-                  SELECT t.user_id,u.role
+              List<SessionInfo> users=db.query("""
+                  SELECT t.id,t.user_id,u.role,t.token_kind,t.mfa_verified,t.mfa_verified_at,t.last_used_at
                   FROM auth_tokens t JOIN app_users u ON u.id=t.user_id
                   WHERE t.token_hash=? AND t.expires_at>CURRENT_TIMESTAMP
-                  """, (rs, n) -> Map.entry(rs.getObject(1, UUID.class), rs.getString(2)),
-                  sha256(token));
-              if (!users.isEmpty()) {
-                Map.Entry<UUID, String> user = users.get(0);
-                var authorities = List.of(new SimpleGrantedAuthority("ROLE_" + user.getValue()));
-                SecurityContextHolder.getContext().setAuthentication(
-                    new UsernamePasswordAuthenticationToken(user.getKey(), null, authorities));
+                    AND t.last_used_at>CURRENT_TIMESTAMP-INTERVAL '30 minutes'
+                  """,(rs,n)->new SessionInfo(rs.getObject("id",UUID.class),
+                      rs.getObject("user_id",UUID.class),rs.getString("role"),rs.getString("token_kind"),
+                      rs.getBoolean("mfa_verified"),
+                      rs.getTimestamp("mfa_verified_at")==null?null:rs.getTimestamp("mfa_verified_at").toInstant(),
+                      rs.getTimestamp("last_used_at").toInstant()),sha256(token));
+              if(!users.isEmpty()) {
+                SessionInfo user=users.get(0);
+                String path=req.getRequestURI();
+                boolean admin="ADMIN".equals(user.role())||"SUPER_ADMIN".equals(user.role());
+                boolean allowed=true;
+                String authority=null;
+                if("MFA_SETUP".equals(user.tokenKind())) {
+                  allowed="POST".equalsIgnoreCase(req.getMethod()) &&
+                      ("/api/v1/account/mfa/enroll".equals(path)||"/api/v1/account/mfa/confirm".equals(path));
+                  authority="ROLE_MFA_SETUP";
+                } else if("MFA_CHALLENGE".equals(user.tokenKind())) {
+                  allowed="POST".equalsIgnoreCase(req.getMethod())&&"/api/v1/auth/mfa/verify".equals(path);
+                  authority="ROLE_MFA_CHALLENGE";
+                } else if("ACCESS".equals(user.tokenKind())) {
+                  allowed=!admin||user.mfaVerified();
+                  authority="ROLE_"+user.role();
+                } else {
+                  allowed=false;
+                }
+                if(!allowed) {
+                  res.setStatus(HttpStatus.FORBIDDEN.value());
+                  res.setContentType("application/problem+json");
+                  res.setHeader("Cache-Control","no-store");
+                  res.setHeader("Pragma","no-cache");
+                  mapper.writeValue(res.getWriter(),Map.of(
+                      "title","Forbidden","status",403,"code","MFA_FLOW_REQUIRED",
+                      "detail","Complete the required administrator authentication step.",
+                      "requestId",String.valueOf(req.getAttribute("requestId"))));
+                  return;
+                }
+                if(user.lastUsedAt().isBefore(Instant.now().minusSeconds(300))) {
+                  db.update("UPDATE auth_tokens SET last_used_at=CURRENT_TIMESTAMP WHERE id=? AND last_used_at<CURRENT_TIMESTAMP-INTERVAL '5 minutes'",
+                      user.tokenId());
+                }
+                var authentication=new UsernamePasswordAuthenticationToken(user.userId(),null,
+                    List.of(new SimpleGrantedAuthority(authority)));
+                authentication.setDetails(new SessionDetails(user.tokenId(),user.mfaVerified(),
+                    user.mfaVerifiedAt(),user.tokenKind()));
+                SecurityContextHolder.getContext().setAuthentication(authentication);
               } else {
-                LOG.warn("security_event=invalid_bearer requestId={} method={} path={}",
-                    req.getAttribute("requestId"), req.getMethod(), req.getRequestURI());
+                LOG.warn("security_event=invalid_or_idle_bearer requestId={} method={} path={}",
+                    req.getAttribute("requestId"),req.getMethod(),req.getRequestURI());
               }
-            } catch (DataAccessException ex) {
+            } catch(DataAccessException ex) {
               LOG.error("security_event=bearer_store_unavailable requestId={} failureType={}",
-                  req.getAttribute("requestId"), ex.getClass().getSimpleName());
+                  req.getAttribute("requestId"),ex.getClass().getSimpleName());
               res.setStatus(HttpStatus.SERVICE_UNAVAILABLE.value());
               res.setContentType("application/problem+json");
-              res.setHeader("Cache-Control", "no-store");
-              res.setHeader("Pragma", "no-cache");
-              mapper.writeValue(res.getWriter(), Map.of(
-                  "title", "Service Unavailable", "status", 503, "code", "SERVICE_UNAVAILABLE",
-                  "detail", "Authentication is temporarily unavailable. Please try again later.",
-                  "requestId", String.valueOf(req.getAttribute("requestId"))));
+              res.setHeader("Cache-Control","no-store");
+              res.setHeader("Pragma","no-cache");
+              mapper.writeValue(res.getWriter(),Map.of(
+                  "title","Service Unavailable","status",503,"code","SERVICE_UNAVAILABLE",
+                  "detail","Authentication is temporarily unavailable. Please try again later.",
+                  "requestId",String.valueOf(req.getAttribute("requestId"))));
               return;
             }
           } else {
             LOG.warn("security_event=malformed_bearer requestId={} method={} path={}",
-                req.getAttribute("requestId"), req.getMethod(), req.getRequestURI());
+                req.getAttribute("requestId"),req.getMethod(),req.getRequestURI());
           }
         }
-        chain.doFilter(req, res);
+        chain.doFilter(req,res);
       } finally {
         SecurityContextHolder.clearContext();
       }

@@ -6,7 +6,7 @@
 
 - [ ] Java 21 Maven clean verify passes at the release SHA; inspect Surefire and JaCoCo reports.
 - [ ] Node npm verify passes; test public login, forgot-password and reset-password routes in a browser.
-- [ ] Flyway V1–V14 validates and migrates on fresh PostgreSQL UAT; verify constraints and restore evidence.
+- [ ] Flyway V1–V17 validates and migrates on fresh PostgreSQL UAT; verify constraints and restore evidence.
 - [ ] Anonymous admin request returns 401; customer/vendor wrong-role request returns 403; owner isolation tested for every ID-bearing route.
 - [ ] Auth per-IP limiter works behind the actual trusted proxy chain; spoofed XFF is ignored; limiter DB failure returns 503.
 - [ ] Password reset is generic for known/unknown email, email delivery works, tokens expire after 20 minutes, replay is denied, and all previous sessions are revoked.
@@ -48,3 +48,16 @@ Vendor settlement/payouts, quote versioning, planner collaboration, guest seatin
 [Security comparison](../docs/architecture-kt/SECURITY-BASELINE-BUILDPRO.md) · [Security matrix](../docs/architecture-kt/SECURITY-REMEDIATION-MATRIX.md) · [Security tests](../docs/architecture-kt/SECURITY-TEST-MATRIX.md) · [Architecture](../docs/architecture-kt/SYSTEM_ARCHITECTURE.md) · [Deployment](../docs/architecture-kt/DEPLOYMENT_TOPOLOGIES.md) · [ER](../docs/architecture-kt/ER_FULL_DOMAIN.md) · [Schema](../docs/architecture-kt/SCHEMA_INDEX.md) · [Migration script](../docs/architecture-kt/migrate-safe.sh) · [Maintenance/KT](../docs/architecture-kt/DEPLOYMENT_MAINTENANCE_KT.md).
 
 **No production deployment or UAT signoff should be inferred from GitHub commits.**
+
+
+## Additional P0 security gates introduced in V15–V17
+
+- [ ] Apply V15–V17 only after verified backup/restore and a staging rehearsal; do not use Flyway clean/repair as a shortcut.
+- [ ] Configure WEDFLOW_MFA_ENCRYPTION_KEY as Base64 of exactly 32 cryptographically random bytes in the secret manager. Verify restart with the same key can decrypt enrolled secrets; losing the key requires administrator MFA re-enrollment.
+- [ ] Verify a new customer cannot sign in until the 24-hour email verification code is confirmed; duplicate registration and resend responses must remain generic. Test Brevo delivery and failed-provider handling.
+- [ ] Verify administrator first login produces only a restricted MFA setup token; subsequent login produces only a restricted challenge token until a valid TOTP or unused recovery code is presented.
+- [ ] Verify TOTP time-step replay is rejected and refunds require fresh step-up; recovery codes must not be shown again after initial display.
+- [ ] Verify 30-minute idle expiry, absolute token expiry, session list, revoke-one and revoke-others behavior across multiple browsers/devices.
+- [ ] Tune global read/write API quotas under realistic load; validate 429/Retry-After and fail-closed 503 when the limiter database is unavailable.
+- [ ] Run the admin audit integrity endpoint and scheduled verifier; tamper with a staging event to prove detection. Keep the limitation that the database owner can rewrite an unanchored chain visible in release notes.
+- [ ] Confirm email verification, MFA, step-up and API quotas do not break CORS, browser routes, Razorpay callbacks or support operations.

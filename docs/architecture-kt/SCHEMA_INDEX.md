@@ -1,6 +1,6 @@
 # WedPlan/WedFlow - SQL and ER Catalog
 
-> The repository currently contains **14** Flyway SQL migration files (V1–V14), source-indexed on 2026-12-05. **Source-derived**, not verified live PostgreSQL physical schema.
+> The repository currently contains **17** Flyway SQL migration files (V1–V17), source-indexed on 2026-12-05. **Source-derived**, not verified live PostgreSQL physical schema.
 
 ## Migration source links
 - [`V1__initial.sql`](../../backend/src/main/resources/db/migration/V1__initial.sql)
@@ -17,6 +17,10 @@
 - [`V12__notification_delivery_recovery.sql`](../../backend/src/main/resources/db/migration/V12__notification_delivery_recovery.sql) — delivery lease, delayed retry and diagnostic category
 - [`V13__auth_client_rate_limits.sql`](../../backend/src/main/resources/db/migration/V13__auth_client_rate_limits.sql) — hashed per-client/per-route login and registration throttling
 - [`V14__password_recovery_tokens.sql`](../../backend/src/main/resources/db/migration/V14__password_recovery_tokens.sql) — single-use password-reset token hashes and pseudonymized per-email recovery throttling
+
+- [V15__email_verification_mfa_sessions.sql](../../backend/src/main/resources/db/migration/V15__email_verification_mfa_sessions.sql) — verified-email state, MFA secrets/recovery hashes, token kind and idle-session timestamps
+- [V16__global_api_rate_limits.sql](../../backend/src/main/resources/db/migration/V16__global_api_rate_limits.sql) — persistent hashed-client read/write API quotas
+- [V17__tamper_evident_audit_chain.sql](../../backend/src/main/resources/db/migration/V17__tamper_evident_audit_chain.sql) — canonical audit payload, previous/event hashes and chain head
 
 ## ER model — newly created tables and explicit references
 ```mermaid
@@ -543,3 +547,19 @@ Introduced by [`V7__razorpay.sql`](../../backend/src/main/resources/db/migration
 | `auth_recovery_requests` | `email_hash CHAR(64)`, `window_started_at`, `request_count`, `blocked_until` | Per-email reset throttling without storing email in this table |
 
 The physical schema is created only when Flyway applies these migrations. This catalogue does not claim that any live database has V13 or V14 installed. Use the guarded migration runbook and verify `flyway_schema_history` on the target database.
+
+
+## V15–V17 security schema additions
+
+| Table / table change | Key fields | Purpose |
+|---|---|---|
+| app_users | email_verified_at TIMESTAMPTZ | Registration mailbox verification; pre-existing users are grandfathered during V15 |
+| auth_tokens | token_kind, mfa_verified, mfa_verified_at, created_at, last_used_at | Access/setup/challenge token separation, privileged MFA state and 30-minute idle session expiry |
+| email_verification_requests | email_hash, window_started_at, request_count, blocked_until | Per-email resend throttle without persisting raw email in the throttle table |
+| user_mfa | secret_ciphertext, pending_secret_ciphertext, pending_expires_at, enabled_at, last_totp_step | AES-GCM encrypted TOTP secret, enrollment state and TOTP replay prevention |
+| user_mfa_recovery_codes | user_id, code_hash, used_at | Single-use recovery codes stored as hashes |
+| api_client_rate_limits | route_key, method_group, client_hash, window_started_at, request_count | Global per-client read/write resource quotas; raw client IP is not stored |
+| audit_events | chain_sequence, previous_hash, event_hash, canonical_payload | Hash-linked event integrity for records created after V17 |
+| audit_chain_heads | last_sequence, last_hash | Transaction-locked chain head; legacy audit rows remain unverified |
+
+The chain is tamper-evident against ordinary row alteration but is not externally anchored: a database superuser able to rewrite every event and the chain head can recompute it. Do not describe it as immutable/WORM storage. The new schema is source-defined; only a PostgreSQL Flyway run can establish the applied physical schema.

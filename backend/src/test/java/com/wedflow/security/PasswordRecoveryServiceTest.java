@@ -84,7 +84,7 @@ class PasswordRecoveryServiceTest {
     verify(db).update("UPDATE app_users SET password_hash=? WHERE id=?", "bcrypt-hash", user);
     verify(db).update(contains("UPDATE auth_action_tokens SET used_at"), eq(user));
     verify(db).update("DELETE FROM auth_tokens WHERE user_id=?", user);
-    verify(db).update(startsWith("DELETE FROM auth_login_attempts"), eq(SecurityConfig.sha256("member@example.com")));
+    // Login throttles are scoped to email/client pairs and expire automatically.
   }
 
   @Test
