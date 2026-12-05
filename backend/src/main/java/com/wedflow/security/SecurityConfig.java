@@ -35,6 +35,7 @@ import org.springframework.web.filter.OncePerRequestFilter;
 import org.springframework.web.server.ResponseStatusException;
 
 import java.io.IOException;
+import java.net.URI;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
@@ -54,8 +55,12 @@ public class SecurityConfig {
       @Value("${WEDFLOW_ALLOWED_ORIGINS:}") String origins) {
     CorsConfiguration config = new CorsConfiguration();
     if (!origins.isBlank()) {
-      config.setAllowedOrigins(Arrays.stream(origins.split(","))
-          .map(String::trim).filter(v -> !v.isEmpty()).toList());
+      List<String> allowedOrigins = Arrays.stream(origins.split(","))
+          .map(String::trim).filter(v -> !v.isEmpty()).toList();
+      for (String origin : allowedOrigins) {
+        validateAllowedOrigin(origin);
+      }
+      config.setAllowedOrigins(allowedOrigins);
     }
     config.setAllowedMethods(List.of("GET", "POST", "PATCH", "PUT", "DELETE", "OPTIONS"));
     config.setAllowedHeaders(List.of("Authorization", "Content-Type", "X-Geo-Latitude",
@@ -66,6 +71,29 @@ public class SecurityConfig {
     UrlBasedCorsConfigurationSource source = new UrlBasedCorsConfigurationSource();
     source.registerCorsConfiguration("/api/**", config);
     return source;
+  }
+
+  private static void validateAllowedOrigin(String origin) {
+    if ("*".equals(origin)) {
+      throw new IllegalStateException("WEDFLOW_ALLOWED_ORIGINS must not contain wildcard origins");
+    }
+    try {
+      URI uri = URI.create(origin);
+      String scheme = uri.getScheme();
+      String host = uri.getHost();
+      boolean localDevelopment = host != null &&
+          (host.equalsIgnoreCase("localhost") || host.equals("127.0.0.1"));
+      boolean secureScheme = "https".equalsIgnoreCase(scheme);
+      boolean localHttp = localDevelopment && "http".equalsIgnoreCase(scheme);
+      if (host == null || (!secureScheme && !localHttp) ||
+          uri.getRawUserInfo() != null ||
+          (uri.getRawPath() != null && !uri.getRawPath().isEmpty()) ||
+          uri.getRawQuery() != null || uri.getRawFragment() != null) {
+        throw new IllegalStateException("Each CORS origin must be an exact HTTPS origin (HTTP localhost only for development)");
+      }
+    } catch (IllegalArgumentException ex) {
+      throw new IllegalStateException("Invalid WEDFLOW_ALLOWED_ORIGINS entry", ex);
+    }
   }
 
   @Bean
