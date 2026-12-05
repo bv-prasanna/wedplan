@@ -21,7 +21,7 @@ Flyway migrations are V1 through V14. Review the guarded migration script and op
 - Passwords use BCrypt cost 12; minimum 12 characters; maximum 72 UTF-8 bytes because bcrypt ignores input after its byte ceiling.
 - Unknown-account login attempts still execute a dummy bcrypt comparison; public failure text does not disclose whether the account exists.
 - Access tokens are random opaque 256-bit values; only SHA-256 hashes are stored. Default TTL is 120 minutes (WEDFLOW_ACCESS_TOKEN_TTL_MINUTES, allowed 5–1440). Logout and logout-all revoke database tokens.
-- Authentication requests are limited per client IP/route in PostgreSQL. X-Forwarded-For is trusted only when the immediate remote peer is listed in WEDFLOW_AUTH_TRUSTED_PROXIES; otherwise it is ignored. The list accepts exact IP literals, not CIDR ranges.
+- Authentication requests are limited per client IP/route in PostgreSQL. X-Forwarded-For is trusted only when the immediate remote peer is listed in WEDFLOW_AUTH_TRUSTED_PROXIES; otherwise it is ignored. The list accepts exact IP literals, not CIDR ranges. The backend disables automatic forwarded-header processing; the reverse proxy must strip spoofed headers and inject its own trusted chain.
 - Failed-login throttling remains per normalized email hash. It can temporarily lock a target account if abused; monitor and review.
 - Password recovery uses a generic request response, hashed one-time reset code, 20-minute expiry, per-email and per-IP limits, bounded asynchronous email dispatch and revocation of all sessions on reset.
 - Bearer authorities are loaded from the current database role. Admin and finance endpoints have method-level role guards as well as existing SQL owner checks.
