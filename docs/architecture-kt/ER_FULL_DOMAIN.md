@@ -1,6 +1,6 @@
 # WedFlow — full logical ER diagrams, schema and data ownership
 
-**Verified against repository SQL V1–V12, not against a deployed physical database.** The diagrams represent declared references and important columns, not every implicit business invariant. All financial amounts are integer paise. Review `flyway_schema_history` and `pg_dump --schema-only` to establish production physical schema.
+**Verified against repository SQL V1–V17, not against a deployed physical database.** The diagrams represent declared references and important columns, not every implicit business invariant. All financial amounts are integer paise. Review `flyway_schema_history` and `pg_dump --schema-only` to establish production physical schema.
 
 ## Identity and wedding planning
 
@@ -270,3 +270,111 @@ erDiagram
 ## Source of truth
 
 `backend/src/main/resources/db/migration/V1__initial.sql` through `V12__notification_delivery_recovery.sql`, supplemented by actual target Flyway checksums and read-only `pg_dump --schema-only`. For an operator-checked schema export use [guarded migration tool](migrate-safe.sh) in `export-schema` mode. No migration has been applied by this documentation update.
+
+
+## Security schema entities added by V13–V14
+
+These entities extend the primary domain ER diagram. Rate-limit tables deliberately store hashes, not raw IP addresses or email addresses.
+
+    erDiagram
+      APP_USERS ||--o{ AUTH_ACTION_TOKENS : owns_reset_token_hashes
+      AUTH_CLIENT_RATE_LIMITS {
+        VARCHAR64 route_key
+        CHAR64 client_hash
+        TIMESTAMPTZ window_started_at
+        INT request_count
+        TIMESTAMPTZ blocked_until
+      }
+      AUTH_ACTION_TOKENS {
+        UUID id
+        UUID user_id
+        CHAR64 token_hash
+        VARCHAR32 purpose
+        TIMESTAMPTZ expires_at
+        TIMESTAMPTZ used_at
+        TIMESTAMPTZ created_at
+      }
+      AUTH_RECOVERY_REQUESTS {
+        CHAR64 email_hash
+        TIMESTAMPTZ window_started_at
+        INT request_count
+        TIMESTAMPTZ blocked_until
+      }
+
+- V13 adds auth_client_rate_limits with a composite route/client-hash primary key.
+- V14 adds auth_action_tokens (raw reset token never persisted) and auth_recovery_requests (hashed email only).
+- No email_verified_at column or MFA secret table exists; email verification and MFA are not implemented.
+- This remains a source-derived logical ER model. Apply V1–V14 and inspect the live PostgreSQL catalog before calling it the physical schema.
+
+
+## V15–V17 security entities
+
+~~~mermaid
+erDiagram
+  APP_USERS ||--o| USER_MFA : enrolls
+  APP_USERS ||--o{ USER_MFA_RECOVERY_CODES : owns
+  APP_USERS ||--o{ AUTH_ACTION_TOKENS : verifies
+  USER_MFA {
+    UUID user_id PK
+    TEXT secret_ciphertext
+    TEXT pending_secret_ciphertext
+    TIMESTAMPTZ pending_expires_at
+    TIMESTAMPTZ enabled_at
+    BIGINT last_totp_step
+  }
+  USER_MFA_RECOVERY_CODES {
+    UUID id PK
+    UUID user_id FK
+    CHAR64 code_hash
+    TIMESTAMPTZ used_at
+  }
+  EMAIL_VERIFICATION_REQUESTS {
+    CHAR64 email_hash PK
+    TIMESTAMPTZ window_started_at
+    INTEGER request_count
+  }
+  API_CLIENT_RATE_LIMITS {
+    VARCHAR route_key
+    VARCHAR method_group
+    CHAR64 client_hash
+    TIMESTAMPTZ window_started_at
+    INTEGER request_count
+  }
+  AUDIT_CHAIN_HEADS {
+    SMALLINT id PK
+    BIGINT last_sequence
+    CHAR64 last_hash
+  }
+~~~
+
+Email-verification token records share auth_action_tokens with the EMAIL_VERIFY purpose; they are not a separate physical table. Hash-chain sequence columns are nullable for legacy audit rows.
+
+
+## Refresh-token family model (V18)
+
+~~~mermaid
+erDiagram
+  APP_USERS ||--o{ AUTH_REFRESH_TOKENS : owns
+  AUTH_REFRESH_TOKENS }o--|| AUTH_TOKENS : family_authorizes
+  AUTH_REFRESH_TOKENS {
+    UUID id PK
+    UUID user_id FK
+    UUID family_id
+    CHAR64 token_hash UK
+    TIMESTAMPTZ expires_at
+    TIMESTAMPTZ family_expires_at
+    TIMESTAMPTZ rotated_at
+    TIMESTAMPTZ revoked_at
+    UUID replaced_by
+  }
+  AUTH_TOKENS {
+    UUID id PK
+    UUID user_id FK
+    UUID family_id
+    CHAR64 token_hash UK
+    TIMESTAMPTZ expires_at
+    TIMESTAMPTZ revoked_at
+  }
+~~~
+
+Refresh token hashes are one-time rotating credentials. The family identifier joins current and historical refresh rows to access tokens for revocation. The replaced_by value is lineage metadata, not a foreign key; this permits transactional creation of a replacement row.

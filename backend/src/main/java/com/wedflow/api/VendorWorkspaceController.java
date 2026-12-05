@@ -3,6 +3,7 @@ package com.wedflow.api;
 import com.wedflow.security.SecurityConfig;
 import org.springframework.http.HttpStatus;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -93,6 +94,7 @@ public class VendorWorkspaceController {
       """,(rs,i)->new VendorBooking(rs.getObject(1,UUID.class),
       rs.getObject(2,UUID.class),rs.getObject(3,LocalDate.class),rs.getString(4)),vendorId);
   }
+  @PreAuthorize("hasAnyRole('ADMIN','SUPER_ADMIN')")
   @GetMapping("/admin/vendors/pending")
   public List<PendingVendor> pending() {
     admin();

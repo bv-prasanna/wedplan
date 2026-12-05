@@ -36,4 +36,19 @@ class ApiErrorStatusTest {
   assertEquals("test-request-id",result.getBody().getProperties().get("requestId"));
   assertEquals("no-store",result.getHeaders().getFirst("Cache-Control"));
  }
+ @Test void chunkedOversizedBodyIsReportedAs413(){
+  var req=request();
+  req.setAttribute(RequestBodyLimitFilter.TOO_LARGE_ATTRIBUTE,Boolean.TRUE);
+  var result=handler.malformed(new IllegalArgumentException("body limit"),req);
+  assertEquals(413,result.getStatusCode().value());
+  assertEquals("PAYLOAD_TOO_LARGE",result.getBody().getProperties().get("code"));
+ }
+ @Test void rateLimitedResponsesIncludeRetryAfter(){
+  var result=handler.status(new org.springframework.web.server.ResponseStatusException(
+    HttpStatus.TOO_MANY_REQUESTS,"Too many login attempts"),request());
+  assertEquals(429,result.getStatusCode().value());
+  assertEquals("900",result.getHeaders().getFirst("Retry-After"));
+ }
 }
+
+

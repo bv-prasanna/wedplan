@@ -9,7 +9,7 @@
 - `backend/src/main/java/com/wedflow/payment`: Razorpay order checkout, signed webhook, admin-only queued refund requests and refund dispatch worker. Provider reconciliation remains a release gate.
 - `backend/src/main/java/com/wedflow/notification`: Brevo email sender and durable retry outbox worker; SMS not operational.
 - `backend/src/main/java/com/wedflow/audit`: best-effort mutation audit, request ID, HTTP status and optional self-reported device coordinates.
-- `backend/src/main/resources/db/migration/`: 12 versioned SQL files, **V1 through V12**, distinct from live schema state.
+- `backend/src/main/resources/db/migration/`: 14 versioned SQL files, **V1 through V14**, distinct from live schema state.
 - `.github/workflows/manual-backend-verify.yml`: workflow_dispatch, frontend Node assertions and backend Maven/JaCoCo; no successful run is yet verified.
 
 ## Key table groups
@@ -25,3 +25,17 @@ Identity: `app_users`, `auth_tokens`, `auth_login_attempts`. Wedding planning: `
 - No production DB metadata/export, signed deployment run, test coverage or observed live environment is in the current source audit.
 
 Refer to [architecture](SYSTEM_ARCHITECTURE.md), [ER model](ER_FULL_DOMAIN.md), [deployment](DEPLOYMENT_TOPOLOGIES.md), [migration](migrate-safe.sh), [ops/KT](DEPLOYMENT_MAINTENANCE_KT.md) and [UAT](../SCREEN-BY-SCREEN-UAT-2026-11-10.md).
+
+
+## Security implementation added 5 December 2026
+
+- Persistent PostgreSQL per-client/per-route auth throttling with hashed client addresses and explicit trusted-proxy parsing.
+- Current database role is loaded during bearer authentication; method-level administrator/finance authorization is enabled.
+- Opaque token lifetime is configurable (default 120 minutes); BCrypt 12 byte ceiling is enforced; unknown-user login performs a dummy bcrypt comparison.
+- Password recovery adds V14 one-time hashed tokens, generic response, per-email throttling, 20-minute expiry, bounded async email and session revocation.
+- API request bodies are capped at 1 MiB including chunked bodies; request headers at 16 KiB.
+- Request/correlation IDs, security event logs, 401/403 no-store problem responses, browser CSP/HSTS and health probes.
+- V13 stores hashed auth client rate-limit windows; V14 stores hashed recovery action tokens and email hashes.
+- No email verification, privileged MFA, refresh-token rotation, global business-API throttling or tamper-evident audit yet. A manual CodeQL workflow exists but has not been run; no SCA/DAST or penetration test has been executed.
+
+[BuildPro baseline](SECURITY-BASELINE-BUILDPRO.md) · [Remediation matrix](SECURITY-REMEDIATION-MATRIX.md) · [Security tests](SECURITY-TEST-MATRIX.md).

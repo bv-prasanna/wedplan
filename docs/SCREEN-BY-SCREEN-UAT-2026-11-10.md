@@ -74,3 +74,19 @@
 - Vendor discovery: search with no filters, case-insensitive partial city/category, long invalid input and an unapproved vendor. Results must never leak private vendor profiles.
 - Cross-browser screen review: validate 360/390/768/1440 pixel widths; admin queue forms, refund status badges, keyboard label/focus and confirmation dialogs. Record screenshot links, backend request IDs and test fixtures.
 - Manual check: `npm run verify` for web and `mvn -B clean verify` with an actual PostgreSQL test fixture and JaCoCo report. No workflow-run evidence was yet verified for current head.
+
+
+## Security regression UAT — 5 December 2026
+
+| Screen / flow | Positive test | Negative/security test | Evidence to retain |
+|---|---|---|---|
+| Login / register | Create customer and sign in | Wrong password generic 401; register password over 72 UTF-8 bytes rejected; no admin self-registration | Browser recording, request IDs, API status |
+| Forgot password | Submit email and receive one-time code | Known/unknown emails return same response; repeat requests throttle; no raw token in DB/logs | Redacted email delivery evidence and SQL hash-only check |
+| Reset password | Use code within 20 minutes; sign in with new password | Expired/replayed token rejected; prior sessions no longer work | API 204, old-token 401, new login success |
+| Admin / finance | Approved admin sees vendor and refund queues | Anonymous 401; customer/vendor 403; direct API request also denied | Role matrix, 401/403 payloads and correlation IDs |
+| API abuse | Requests under configured limit succeed | Login/register/recovery limit returns 429 + Retry-After; untrusted XFF cannot rotate client identity | Proxy config and throttling logs |
+| Request body | Valid JSON up to 1 MiB accepted | Declared and chunked body over 1 MiB returns 413 | 413 problem JSON and request ID |
+| Browser policy | App loads through configured HTTPS API origin | CSP blocks unapproved API/image/script origins; exact CORS origin works; no wildcard | Browser console, response headers and preflight |
+| Audit / location | User opts in and makes a mutation; coordinates labelled CLIENT_REPORTED | Denied/missing GPS does not block action; spoofed coordinates are not treated as verified presence | Audit row and consent evidence |
+
+**Required test execution:** run web npm verify and backend Maven clean verify against PostgreSQL 16 with Flyway V1–V14. The current branch has test source added but no passing workflow report is yet verified. This checklist is not a completed UAT signoff.

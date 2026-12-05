@@ -7,6 +7,7 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.web.server.ResponseStatusException;
+import com.wedflow.security.StepUpAuthorization;
 import java.util.List;
 import java.util.UUID;
 import static org.junit.jupiter.api.Assertions.*;
@@ -22,7 +23,8 @@ class RefundControllerSecurityTest {
     new UsernamePasswordAuthenticationToken(user,null,List.of()));
   when(db.queryForObject(startsWith("SELECT role FROM app_users"),eq(String.class),eq(user)))
       .thenReturn("CUSTOMER");
-  var controller=new RefundController(db);
+  var stepUp=mock(StepUpAuthorization.class);when(stepUp.isRecent()).thenReturn(true);
+  var controller=new RefundController(db,stepUp);
   var request=new RefundController.RefundRequest(UUID.randomUUID(),7500L,2500L,
     "Cancellation with documented service fee","test_request_key_12345");
   var error=assertThrows(ResponseStatusException.class,
@@ -37,7 +39,8 @@ class RefundControllerSecurityTest {
     new UsernamePasswordAuthenticationToken(user,null,List.of()));
   when(db.queryForObject(startsWith("SELECT role FROM app_users"),eq(String.class),eq(user)))
       .thenReturn("ADMIN");
-  var controller=new RefundController(db);
+  var stepUp=mock(StepUpAuthorization.class);when(stepUp.isRecent()).thenReturn(true);
+  var controller=new RefundController(db,stepUp);
   var request=new RefundController.RefundRequest(UUID.randomUUID(),1000L,0,
     "Cancellation","invalid !");
   var error=assertThrows(ResponseStatusException.class,

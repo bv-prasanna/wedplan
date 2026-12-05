@@ -48,5 +48,6 @@ export function parseApiError(status, body, requestId) {
   const exception = new Error(message + (reference ? " Reference: " + reference : ""));
   exception.status = status;
   exception.requestId = reference;
+  exception.code = typeof body?.code === "string" ? body.code : "";
   return exception;
 }

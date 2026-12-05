@@ -2,6 +2,7 @@ package com.wedflow.api;
 
 import com.wedflow.security.SecurityConfig;
 import org.springframework.http.HttpStatus;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -10,6 +11,7 @@ import org.springframework.web.server.ResponseStatusException;
 import java.util.List;
 
 /** Aggregated operational KPIs, deliberately excluding customer PII. */
+@PreAuthorize("hasAnyRole('ADMIN','SUPER_ADMIN')")
 @RestController
 @RequestMapping("/api/v1/admin")
 public class AdminDashboardController {

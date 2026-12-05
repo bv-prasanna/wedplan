@@ -1,6 +1,6 @@
 # WedPlan/WedFlow - SQL and ER Catalog
 
-> The repository currently contains **12** Flyway SQL migration files (V1–V12), indexed on 2026-11-10. **Source-derived**, not verified live PostgreSQL physical schema.
+> The repository currently contains **18** Flyway SQL migration files (V1–V18), source-indexed on 2026-12-05. **Source-derived**, not verified live PostgreSQL physical schema.
 
 ## Migration source links
 - [`V1__initial.sql`](../../backend/src/main/resources/db/migration/V1__initial.sql)
@@ -15,6 +15,14 @@
 - [`V10__audit_http_context.sql`](../../backend/src/main/resources/db/migration/V10__audit_http_context.sql) — request ID and HTTP status audit metadata
 - [`V11__refund_authorization_and_queue.sql`](../../backend/src/main/resources/db/migration/V11__refund_authorization_and_queue.sql) — admin decision metadata, request key, queued dispatch and provider reconciliation
 - [`V12__notification_delivery_recovery.sql`](../../backend/src/main/resources/db/migration/V12__notification_delivery_recovery.sql) — delivery lease, delayed retry and diagnostic category
+- [`V13__auth_client_rate_limits.sql`](../../backend/src/main/resources/db/migration/V13__auth_client_rate_limits.sql) — hashed per-client/per-route login and registration throttling
+- [`V14__password_recovery_tokens.sql`](../../backend/src/main/resources/db/migration/V14__password_recovery_tokens.sql) — single-use password-reset token hashes and pseudonymized per-email recovery throttling
+
+- [V15__email_verification_mfa_sessions.sql](../../backend/src/main/resources/db/migration/V15__email_verification_mfa_sessions.sql) — verified-email state, MFA secrets/recovery hashes, token kind and idle-session timestamps
+- [V16__global_api_rate_limits.sql](../../backend/src/main/resources/db/migration/V16__global_api_rate_limits.sql) — persistent hashed-client read/write API quotas
+- [V17__tamper_evident_audit_chain.sql](../../backend/src/main/resources/db/migration/V17__tamper_evident_audit_chain.sql) — canonical audit payload, previous/event hashes and chain head
+
+- [V18__rotating_refresh_token_families.sql](../../backend/src/main/resources/db/migration/V18__rotating_refresh_token_families.sql) — refresh-token family IDs, revocation metadata and one-time rotation records
 
 ## ER model — newly created tables and explicit references
 ```mermaid
@@ -531,3 +539,33 @@ Introduced by [`V7__razorpay.sql`](../../backend/src/main/resources/db/migration
 | `notification_outbox` | `claimed_at`; `next_attempt_at`; `last_error_type`; index `(status,next_attempt_at,created_at)` | Recover stale sends and rate-limit retry attempts |
 
 **Full logical ER:** [ER_FULL_DOMAIN.md](ER_FULL_DOMAIN.md). **Physical model:** export from the approved PostgreSQL instance with [migrate-safe.sh](migrate-safe.sh) `export-schema` mode; this Markdown catalogue does not represent the live applied schema. No automatic database changes were performed by editing these documents.
+
+## Security schema additions (V13–V14)
+
+| Table | Key fields | Purpose / data classification |
+|---|---|---|
+| `auth_client_rate_limits` | `route_key`, `client_hash CHAR(64)`, `window_started_at`, `request_count`, `blocked_until` | Rolling-window auth throttling; stores only SHA-256 address digests, never raw IPs |
+| `auth_action_tokens` | `user_id`, `token_hash CHAR(64)`, `purpose`, `expires_at`, `used_at` | Short-lived password-reset token hashes; raw token is sent asynchronously and is not persisted |
+| `auth_recovery_requests` | `email_hash CHAR(64)`, `window_started_at`, `request_count`, `blocked_until` | Per-email reset throttling without storing email in this table |
+
+The physical schema is created only when Flyway applies these migrations. This catalogue does not claim that any live database has V13 or V14 installed. Use the guarded migration runbook and verify `flyway_schema_history` on the target database.
+
+
+## V15–V17 security schema additions
+
+| Table / table change | Key fields | Purpose |
+|---|---|---|
+| app_users | email_verified_at TIMESTAMPTZ | Registration mailbox verification; pre-existing users are grandfathered during V15 |
+| auth_tokens | token_kind, mfa_verified, mfa_verified_at, created_at, last_used_at | Access/setup/challenge token separation, privileged MFA state and 30-minute idle session expiry |
+| email_verification_requests | email_hash, window_started_at, request_count, blocked_until | Per-email resend throttle without persisting raw email in the throttle table |
+| user_mfa | secret_ciphertext, pending_secret_ciphertext, pending_expires_at, enabled_at, last_totp_step | AES-GCM encrypted TOTP secret, enrollment state and TOTP replay prevention |
+| user_mfa_recovery_codes | user_id, code_hash, used_at | Single-use recovery codes stored as hashes |
+| api_client_rate_limits | route_key, method_group, client_hash, window_started_at, request_count | Global per-client read/write resource quotas; raw client IP is not stored |
+| audit_events | chain_sequence, previous_hash, event_hash, canonical_payload | Hash-linked event integrity for records created after V17 |
+| audit_chain_heads | last_sequence, last_hash | Transaction-locked chain head; legacy audit rows remain unverified |
+
+The chain is tamper-evident against ordinary row alteration but is not externally anchored: a database superuser able to rewrite every event and the chain head can recompute it. Do not describe it as immutable/WORM storage. The new schema is source-defined; only a PostgreSQL Flyway run can establish the applied physical schema.
+
+
+| auth_tokens additions | family_id, revoked_at | Access tokens are bound to a refresh family and invalidated on logout/replay/session revocation |
+| auth_refresh_tokens | id, user_id, family_id, token_hash, created_at, last_used_at, expires_at, family_expires_at, rotated_at, revoked_at, replaced_by | Hash-only opaque refresh credentials; one-time rotation and family replay revocation |

@@ -11,6 +11,7 @@ import org.springframework.stereotype.Component;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
 import java.util.Locale;
+import java.nio.charset.StandardCharsets;
 import java.util.UUID;
 
 /**
@@ -38,7 +39,7 @@ public class SuperAdminBootstrap implements ApplicationRunner {
    if(email.isBlank()&&password.isBlank())return;
    if(email.isBlank()||password.isBlank()||email.length()>254||
       !email.matches("^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$")||
-      password.length()<16||password.length()>128)
+      password.isBlank()||password.length()<16||password.length()>128||password.getBytes(StandardCharsets.UTF_8).length>72)
      throw new IllegalStateException("Invalid or incomplete initial admin bootstrap configuration");
    String canonical=email.trim().toLowerCase(Locale.ROOT);
    new TransactionTemplate(transactions).executeWithoutResult(tx->{
@@ -53,7 +54,7 @@ public class SuperAdminBootstrap implements ApplicationRunner {
      Integer existing=db.queryForObject("SELECT COUNT(*) FROM app_users WHERE email=?",Integer.class,canonical);
      if(existing!=null && existing>0)
        throw new IllegalStateException("Bootstrap account already exists as non-admin; manual review required");
-     db.update("INSERT INTO app_users(id,email,password_hash,role) VALUES(?,?,?,?)",
+     db.update("INSERT INTO app_users(id,email,password_hash,role,email_verified_at) VALUES(?,?,?,? ,CURRENT_TIMESTAMP)",
        UUID.randomUUID(),canonical,encoder.encode(password),"SUPER_ADMIN");
      LOG.warn("Initial super administrator created; remove bootstrap secrets from deployment settings");
    });

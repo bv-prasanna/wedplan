@@ -5,6 +5,7 @@ const notification = document.querySelector("#toast");
 const API = String(window.WEDFLOW_API_BASE || "").replace(/\/+$/, "");
 const store = {
   token: sessionStorage.getItem("wedflow_token") || "",
+  refreshToken: sessionStorage.getItem("wedflow_refresh_token") || "",
   me: null,
   weddings: [],
   weddingId: sessionStorage.getItem("wedflow_wedding") || "",
@@ -21,38 +22,79 @@ function toast(message, error = false) {
   clearTimeout(toastTimer);
   toastTimer = setTimeout(() => { notification.hidden = true; }, 6200);
 }
-async function api(path, {method="GET", body} = {}) {
+function persistTokens(accessToken,refreshToken){
+  store.token=accessToken||"";
+  store.refreshToken=refreshToken||"";
+  if(store.token)sessionStorage.setItem("wedflow_token",store.token);
+  else sessionStorage.removeItem("wedflow_token");
+  if(store.refreshToken)sessionStorage.setItem("wedflow_refresh_token",store.refreshToken);
+  else sessionStorage.removeItem("wedflow_refresh_token");
+}
+function clearSessionTokens(){
+  persistTokens("","");
+  store.me=null;
+  store.weddings=[];
+  store.weddingId="";
+  sessionStorage.removeItem("wedflow_wedding");
+}
+let refreshInFlight=null;
+async function refreshSession(){
+  if(!store.refreshToken)return false;
+  if(!refreshInFlight){
+    refreshInFlight=(async()=>{
+      try{
+        const response=await fetch(API+"/api/v1/auth/refresh",{
+          method:"POST",
+          headers:{Accept:"application/json","Content-Type":"application/json"},
+          body:JSON.stringify({refreshToken:store.refreshToken}),
+          cache:"no-store"
+        });
+        const result=await response.json().catch(()=>null);
+        if(!response.ok||!result?.accessToken||!result?.refreshToken)return false;
+        persistTokens(result.accessToken,result.refreshToken);
+        return true;
+      }catch{return false;}
+    })().finally(()=>{refreshInFlight=null;});
+  }
+  return refreshInFlight;
+}
+async function api(path,{method="GET",body}={}){
+  const send=()=>fetch(API+"/api/v1"+path,{
+    method,
+    headers:{
+      Accept:"application/json",
+      ...(body===undefined?{}:{"Content-Type":"application/json"}),
+      ...(store.token?{Authorization:"Bearer "+store.token}:{}),
+      ...(method!=="GET"&&store.geo&&Date.now()-store.geo.at<300000?{
+        "X-Geo-Latitude":String(store.geo.latitude),
+        "X-Geo-Longitude":String(store.geo.longitude),
+        "X-Geo-Accuracy-M":String(store.geo.accuracy)
+      }:{})
+    },
+    body:body===undefined?undefined:JSON.stringify(body),
+    cache:"no-store"
+  });
   let response;
-  try {
-    response = await fetch(API + "/api/v1" + path, {
-      method,
-      headers: {
-        Accept: "application/json",
-        ...(body === undefined ? {} : {"Content-Type": "application/json"}),
-        ...(store.token ? {Authorization: "Bearer " + store.token} : {}),
-        ...(method !== "GET" && store.geo && Date.now() - store.geo.at < 300000 ? {
-          "X-Geo-Latitude": String(store.geo.latitude),
-          "X-Geo-Longitude": String(store.geo.longitude),
-          "X-Geo-Accuracy-M": String(store.geo.accuracy)
-        } : {})
-      },
-      body: body === undefined ? undefined : JSON.stringify(body),
-      cache: "no-store"
-    });
-  } catch {
-    throw new Error("Cannot connect to WedFlow. Check your connection and try again.");
-  }
-  let result = null;
-  if (response.status !== 204) {
-    result = await response.json().catch(() => null);
-  }
-  if (!response.ok) {
-    if (response.status === 401 && !path.startsWith("/auth/")) {
-      store.token = "";
-      store.me = null;
-      sessionStorage.removeItem("wedflow_token");
+  try{response=await send();}
+  catch{throw new Error("Cannot connect to WedFlow. Check your connection and try again.");}
+  const excludedFromRefresh=path==="/auth/login"||path==="/auth/register"||
+    path==="/auth/refresh"||path==="/auth/mfa/verify"||
+    path.startsWith("/auth/password-reset/")||path.startsWith("/auth/email-verification/");
+  if(response.status===401&&store.refreshToken&&!excludedFromRefresh){
+    const refreshed=await refreshSession();
+    if(refreshed){
+      try{response=await send();}
+      catch{throw new Error("Cannot connect to WedFlow. Check your connection and try again.");}
+    }else{
+      clearSessionTokens();
     }
-    throw parseApiError(response.status, result, response.headers.get("X-Request-ID"));
+  }
+  let result=null;
+  if(response.status!==204)result=await response.json().catch(()=>null);
+  if(!response.ok){
+    if(response.status===401&&path==="/auth/login")clearSessionTokens();
+    if(response.status===401&&!excludedFromRefresh)clearSessionTokens();
+    throw parseApiError(response.status,result,response.headers.get("X-Request-ID"));
   }
   return result;
 }
@@ -160,7 +202,69 @@ function needWedding() {
   return true;
 }
 async function registerOrLogin() {
-  const register = current().route === "register";
+  const route = current().route;
+  if(route==="forgot-password"){
+    root.innerHTML = `<div class="login-page"><section class="login-art"><div class="brand"><span class="brand-icon">W</span><div><div class="brand-name">WedFlow</div><div class="brand-caption">Every detail, beautifully</div></div></div><div><span class="eyebrow" style="color:#ecd0c9">Account recovery</span><h1>A secure way back to your planning space.</h1><p>If an account exists, we'll send a one-time reset code to its email address.</p></div></section><section class="login-content"><div class="login-box"><div class="eyebrow">Password recovery</div><h2>Reset your password</h2><p class="muted">Enter your account email. The response is the same whether or not an account exists.</p><form id="forgot-form"><div class="field"><label for="recovery-email">Email address</label><input id="recovery-email" name="email" type="email" autocomplete="email" maxlength="254" required></div><div class="form-actions">${button("Send reset code")}</div></form><div class="switch"><a href="#/login">Back to sign in</a></div></div></section></div>`;
+    form("forgot-form",async values=>{
+      await api("/auth/password-reset/request",{method:"POST",body:values});
+      toast("If the account exists, a password reset code will be sent to its email address.");
+      location.hash="#/reset-password";
+    });
+    return;
+  }
+  if(route==="reset-password"){
+    root.innerHTML = `<div class="login-page"><section class="login-art"><div class="brand"><span class="brand-icon">W</span><div><div class="brand-name">WedFlow</div><div class="brand-caption">Every detail, beautifully</div></div></div><div><span class="eyebrow" style="color:#ecd0c9">One-time verification</span><h1>Choose a new password.</h1><p>Reset codes expire after 20 minutes and can be used only once.</p></div></section><section class="login-content"><div class="login-box"><div class="eyebrow">Confirm recovery</div><h2>Set a new password</h2><form id="reset-form"><div class="field"><label for="reset-token">One-time reset code</label><input id="reset-token" name="token" type="text" inputmode="text" autocomplete="one-time-code" minlength="64" maxlength="64" pattern="[0-9a-f]{64}" required></div><div class="field"><label for="new-password">New password</label><input id="new-password" name="newPassword" type="password" autocomplete="new-password" minlength="12" maxlength="128" required></div><div class="form-actions">${button("Update password")}</div></form><div class="switch"><a href="#/forgot-password">Request another code</a> · <a href="#/login">Sign in</a></div></div></section></div>`;
+    form("reset-form",async values=>{
+      await api("/auth/password-reset/confirm",{method:"POST",body:values});
+      toast("Password updated. All previous sessions have been signed out.");
+      location.hash="#/login";
+    });
+    return;
+  }
+  if(route==="verify-email"){
+    root.innerHTML = `<div class="login-page"><section class="login-art"><div class="brand"><span class="brand-icon">W</span><div><div class="brand-name">WedFlow</div><div class="brand-caption">Every detail, beautifully</div></div></div><div><span class="eyebrow" style="color:#ecd0c9">Email verification</span><h1>One small step to secure your planning space.</h1><p>Enter the one-time code sent to your email address. Codes expire after 24 hours.</p></div></section><section class="login-content"><div class="login-box"><div class="eyebrow">Verify your email</div><h2>Confirm your address</h2><form id="verify-email-form"><div class="field"><label for="verify-token">Verification code</label><input id="verify-token" name="token" type="text" minlength="64" maxlength="64" pattern="[0-9a-f]{64}" autocomplete="one-time-code" required></div><div class="form-actions">${button("Verify email")}</div></form><div class="switch"><label for="verify-email-address">Email address</label><input id="verify-email-address" type="email" maxlength="254" autocomplete="email"></div><div class="form-actions"><button type="button" class="btn secondary" id="resend-verification">Resend verification code</button></div><div class="switch"><a href="#/login">Back to sign in</a></div></div></section></div>`;
+    form("verify-email-form",async values=>{
+      await api("/auth/email-verification/confirm",{method:"POST",body:values});
+      toast("Email verified. You can now sign in.");
+      location.hash="#/login";
+    });
+    document.getElementById("resend-verification")?.addEventListener("click",async()=>{
+      const email=document.getElementById("verify-email-address")?.value?.trim();
+      if(!email){toast("Enter your email address first.",true);return;}
+      try{
+        await api("/auth/email-verification/request",{method:"POST",body:{email}});
+        toast("If the account exists and needs verification, instructions will be sent.");
+      }catch(err){toast(err.message,true);}
+    });
+    return;
+  }
+  if(route==="mfa-setup"){
+    const enrollment=await api("/account/mfa/enroll",{method:"POST"});
+    root.innerHTML = `<div class="login-page"><section class="login-art"><div class="brand"><span class="brand-icon">W</span><div><div class="brand-name">WedFlow</div><div class="brand-caption">Every detail, beautifully</div></div></div><div><span class="eyebrow" style="color:#ecd0c9">Administrator security</span><h1>Protect every privileged action.</h1><p>Set up an authenticator app before entering the administrator workspace.</p></div></section><section class="login-content"><div class="login-box"><div class="eyebrow">Multi-factor authentication</div><h2>Connect your authenticator</h2><p class="muted">Add this secret manually in your authenticator app, then enter the six-digit code it generates.</p><div class="alert"><strong>Setup secret</strong><p style="word-break:break-all">${e(enrollment.secret)}</p></div><p class="small muted">Authenticator URI: <span style="word-break:break-all">${e(enrollment.otpauthUri)}</span></p><form id="mfa-setup-form"><div class="field"><label for="mfa-setup-code">Six-digit authenticator code</label><input id="mfa-setup-code" name="code" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{6}" minlength="6" maxlength="6" required></div><div class="form-actions">${button("Enable MFA")}</div></form></div></section></div>`;
+    form("mfa-setup-form",async values=>{
+      const result=await api("/account/mfa/confirm",{method:"POST",body:values});
+      persistTokens(result.accessToken,result.refreshToken);
+      store.me=await api("/account/me");
+      await loadWeddings();
+      root.innerHTML = `<div class="login-page"><section class="login-content"><div class="login-box"><div class="eyebrow">MFA enabled</div><h2>Save your recovery codes</h2><p class="muted">Each code works once. Store these somewhere private and offline. They will not be shown again.</p><div class="alert" style="word-break:break-all">${result.recoveryCodes.map(e).join("<br>")}</div><button type="button" class="btn" id="continue-after-mfa">Continue to WedFlow</button></div></section></div>`;
+      document.getElementById("continue-after-mfa")?.addEventListener("click",async()=>{
+        location.hash="#/overview";await navigate();
+      });
+    });
+    return;
+  }
+  if(route==="mfa-challenge"){
+    root.innerHTML = `<div class="login-page"><section class="login-art"><div class="brand"><span class="brand-icon">W</span><div><div class="brand-name">WedFlow</div><div class="brand-caption">Every detail, beautifully</div></div></div><div><span class="eyebrow" style="color:#ecd0c9">Additional verification</span><h1>Your administrator account needs one more check.</h1><p>Use your authenticator code or a one-time recovery code.</p></div></section><section class="login-content"><div class="login-box"><div class="eyebrow">Verify identity</div><h2>Enter your security code</h2><form id="mfa-challenge-form"><div class="field"><label for="mfa-challenge-code">Authenticator or recovery code</label><input id="mfa-challenge-code" name="code" inputmode="text" autocomplete="one-time-code" minlength="6" maxlength="24" required></div><div class="form-actions">${button("Verify and continue")}</div></form></div></section></div>`;
+    form("mfa-challenge-form",async values=>{
+      const result=await api("/auth/mfa/verify",{method:"POST",body:values});
+      persistTokens(result.accessToken,result.refreshToken);
+      store.me=await api("/account/me");
+      await loadWeddings();
+      location.hash="#/overview";await navigate();
+    });
+    return;
+  }
+  const register = route === "register";
   root.innerHTML = `<div class="login-page">
     <section class="login-art">
       <div class="brand"><span class="brand-icon">W</span><div><div class="brand-name">WedFlow</div><div class="brand-caption">Every detail, beautifully</div></div></div>
@@ -178,20 +282,29 @@ async function registerOrLogin() {
         <div class="field"><label for="password">Password</label><input id="password" name="password" type="password" minlength="12" maxlength="128" autocomplete="${register?"new-password":"current-password"}" required></div>
         <div class="form-actions">${button(register?"Create account":"Sign in")}</div>
       </form>
-      <div class="switch">${register ? 'Already have an account? <a href="#/login">Sign in</a>' : 'New to WedFlow? <a href="#/register">Create an account</a>'}</div>
-      <div class="footer-note">Secure access · No payment details stored in your browser</div>
+      <div class="switch">${register ? 'Already have an account? <a href="#/login">Sign in</a>' : '<a href="#/forgot-password">Forgot password?</a> · New to WedFlow? <a href="#/register">Create an account</a>'}</div>
+      <div class="footer-note">Secure access · Passwords are hashed and never stored in the browser</div>
     </div></section>
   </div>`;
   form("auth-form",async values=>{
     if(register){
       await api("/auth/register",{method:"POST",body:values});
-      toast("Account created. Please sign in.");
-      location.hash="#/login";
+      toast("If this address can be registered, verification instructions will be sent.");
+      location.hash="#/verify-email";
       return;
     }
-    const login = await api("/auth/login",{method:"POST",body:values});
-    store.token=login.accessToken;
-    sessionStorage.setItem("wedflow_token",store.token);
+    let login;
+    try{login=await api("/auth/login",{method:"POST",body:values});}
+    catch(error){
+      if(error.code==="EMAIL_NOT_VERIFIED"){
+        toast("Verify your email address before signing in.",true);
+        location.hash="#/verify-email";return;
+      }
+      throw error;
+    }
+    persistTokens(login.accessToken,login.refreshToken);
+    if(login.mfaSetupRequired){location.hash="#/mfa-setup";return;}
+    if(login.mfaRequired){location.hash="#/mfa-challenge";return;}
     store.me=await api("/account/me");
     await loadWeddings();
     location.hash="#/overview";
@@ -488,6 +601,7 @@ async function administration(){
         '<div class="form-grid"><div class="field"><label>Refund amount (₹)<input type="number" min="0.01" step="0.01" name="amount" required></label></div>'+
         '<div class="field"><label>Deduction / fee (₹)<input type="number" min="0" step="0.01" name="deduction" value="0" required></label></div>'+
         '<div class="field full"><label>Decision reason<textarea name="reason" maxlength="500" required placeholder="Reason and any applicable cancellation charge"></textarea></label></div></div>'+
+        '<div class="field full"><label>Authenticator code (required for this financial action)<input type="text" name="stepUpCode" inputmode="numeric" minlength="6" maxlength="24" autocomplete="one-time-code" required></label></div>'+
         '<div class="form-actions">'+button("Queue approved refund","btn sm")+'</div></form></div>';
     }).join("")+'</div>':empty("No eligible cancellation refunds","Only verified payments on cancelled bookings appear here."))+'</section>';
   const history='<section class="panel"><div class="card-title"><h2>Refund provider status</h2><span class="tag">'+refunds.length+' recent</span></div>'+
@@ -504,6 +618,7 @@ async function administration(){
     if(btn.disabled)return;btn.disabled=true;
     try{
       const values=Object.fromEntries(new FormData(el));
+      await api("/auth/mfa/step-up",{method:"POST",body:{code:values.stepUpCode}});
       const amountPaise=rupeesToPaise(values.amount);
       const deductionPaise=rupeesToPaise(values.deduction);
       if(amountPaise+deductionPaise>Number(el.dataset.available))
@@ -524,6 +639,12 @@ async function administration(){
 }
 async function navigate(){
   const {route,tab}=current();
+  // Authentication and recovery routes must remain reachable even when a stale
+  // tab-scoped token is still present in sessionStorage.
+  if(["login","register","forgot-password","reset-password","verify-email","mfa-setup","mfa-challenge"].includes(route)){
+    await registerOrLogin();
+    return;
+  }
   if(!store.token){
     await registerOrLogin();
     return;
@@ -566,7 +687,7 @@ root.addEventListener("click",async ev=>{
     }
     if("logout" in action){
       try{await api("/auth/logout",{method:"POST"});}catch{ /* revoke local access even if network is down */ }
-      store.token="";store.me=null;store.weddings=[];store.geo=null;sessionStorage.removeItem("wedflow_token");sessionStorage.removeItem("wedflow_wedding");
+      clearSessionTokens();store.weddings=[];store.geo=null;sessionStorage.removeItem("wedflow_wedding");
       location.hash="#/login";await navigate();return;
     }
     if(action.choose){

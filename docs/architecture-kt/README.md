@@ -9,7 +9,7 @@
 | System architecture | [SYSTEM_ARCHITECTURE.md](SYSTEM_ARCHITECTURE.md) | Components, roles, trust boundaries and booking/payment/refund sequence |
 | Deployment diagrams | [DEPLOYMENT_TOPOLOGIES.md](DEPLOYMENT_TOPOLOGIES.md) | Proposed static web + Java backend + PostgreSQL, DEV/UAT/PROD and recovery |
 | Complete logical ER | [ER_FULL_DOMAIN.md](ER_FULL_DOMAIN.md) | Identity, wedding plans, vendor marketplace, catering, finance, outbox, audit and geolocation |
-| Full migration catalogue | [SCHEMA_INDEX.md](SCHEMA_INDEX.md) | Versioned SQL **V1–V12**, table dictionary and sources |
+| Full migration catalogue | [SCHEMA_INDEX.md](SCHEMA_INDEX.md) | Versioned SQL **V1–V14**, table dictionary and sources |
 | Operator Flyway script | [migrate-safe.sh](migrate-safe.sh) | Read-only plan, info, validate, schema export, approved migrate; never arbitrary shell commands |
 | Deployment/maintenance/KT | [DEPLOYMENT_MAINTENANCE_KT.md](DEPLOYMENT_MAINTENANCE_KT.md) | Configuration, backups, errors, reconciliation, on-call and demo scenarios |
 | Page-by-page UAT | [../SCREEN-BY-SCREEN-UAT-2026-11-10.md](../SCREEN-BY-SCREEN-UAT-2026-11-10.md) | Customer/vendor/admin routes, quality and negative tests |
@@ -45,3 +45,16 @@ CI is [manual GitHub Actions](../../.github/workflows/manual-backend-verify.yml)
 **UAT/production: BLOCKED.** In particular, production payment/refund reconciliation, real PostgreSQL integration tests, security/role testing, complete planner workflows, account recovery/email verification, SMS integration, browser accessibility/visual UAT, backup restoration and actual hosting settings remain unverified or incomplete.
 
 The administrator account may be provisioned **once** with `WEDFLOW_BOOTSTRAP_ADMIN_EMAIL` and `WEDFLOW_BOOTSTRAP_ADMIN_PASSWORD` (strong, 16–128 characters) as controlled runtime secrets. Remove them after successful bootstrapping. No public admin sign-up or auto-password reset is provided.
+
+
+## Security handover (5 December 2026)
+
+- [BuildPro security baseline comparison](SECURITY-BASELINE-BUILDPRO.md)
+- [OWASP ASVS security remediation matrix](SECURITY-REMEDIATION-MATRIX.md)
+- [Security regression and negative-test matrix](SECURITY-TEST-MATRIX.md)
+- [Repository vulnerability disclosure policy](../../SECURITY.md)
+- [Monthly dependency update policy](../../.github/dependabot.yml)
+
+Current Flyway source count is **14 (V1–V14)**. The security branch has not yet completed its PostgreSQL-backed Maven workflow, JaCoCo report or browser/provider UAT.
+
+- [Manual CodeQL security analysis](../../.github/workflows/manual-security-analysis.yml) — Java and JavaScript, workflow_dispatch only.
