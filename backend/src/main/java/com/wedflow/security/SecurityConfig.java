@@ -215,6 +215,7 @@ public class SecurityConfig {
               res.setStatus(HttpStatus.SERVICE_UNAVAILABLE.value());
               res.setContentType("application/problem+json");
               res.setHeader("Cache-Control", "no-store");
+              res.setHeader("Pragma", "no-cache");
               mapper.writeValue(res.getWriter(), Map.of(
                   "title", "Service Unavailable", "status", 503, "code", "SERVICE_UNAVAILABLE",
                   "detail", "Authentication is temporarily unavailable. Please try again later.",
