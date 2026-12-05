@@ -183,7 +183,7 @@ public class SecurityConfig {
         .authorizeHttpRequests(a -> a
             .requestMatchers(HttpMethod.POST, "/api/v1/auth/register", "/api/v1/auth/login",
                 "/api/v1/auth/password-reset/request", "/api/v1/auth/password-reset/confirm",
-                "/api/v1/auth/email-verification/request", "/api/v1/auth/email-verification/confirm",
+                "/api/v1/auth/email-verification/request", "/api/v1/auth/email-verification/confirm", "/api/v1/auth/refresh",
                 "/api/v1/razorpay/webhook").permitAll()
             .requestMatchers(HttpMethod.GET, "/api/v1/vendors", "/actuator/health/**").permitAll()
             .anyRequest().authenticated())
@@ -196,8 +196,8 @@ public class SecurityConfig {
         .build();
   }
 
-  public record SessionDetails(UUID tokenId,boolean mfaVerified,Instant mfaVerifiedAt,String tokenKind) {}
-  private record SessionInfo(UUID tokenId,UUID userId,String role,String tokenKind,
+  public record SessionDetails(UUID tokenId,UUID familyId,boolean mfaVerified,Instant mfaVerifiedAt,String tokenKind) {}
+  private record SessionInfo(UUID tokenId,UUID userId,UUID familyId,String role,String tokenKind,
       boolean mfaVerified,Instant mfaVerifiedAt,Instant lastUsedAt) {}
 
   public static SessionDetails currentSessionDetails() {
@@ -209,6 +209,11 @@ public class SecurityConfig {
     SessionDetails details=currentSessionDetails();
     if(details==null)throw new ResponseStatusException(HttpStatus.UNAUTHORIZED);
     return details.tokenId();
+  }
+  public static UUID currentFamilyId() {
+    SessionDetails details=currentSessionDetails();
+    if(details==null||details.familyId()==null)throw new ResponseStatusException(HttpStatus.UNAUTHORIZED);
+    return details.familyId();
   }
 
   public static UUID currentUser() {
@@ -255,12 +260,12 @@ public class SecurityConfig {
           if(token.matches("[0-9a-f]{64}")) {
             try {
               List<SessionInfo> users=db.query("""
-                  SELECT t.id,t.user_id,u.role,t.token_kind,t.mfa_verified,t.mfa_verified_at,t.last_used_at
+                  SELECT t.id,t.user_id,t.family_id,u.role,t.token_kind,t.mfa_verified,t.mfa_verified_at,t.last_used_at
                   FROM auth_tokens t JOIN app_users u ON u.id=t.user_id
-                  WHERE t.token_hash=? AND t.expires_at>CURRENT_TIMESTAMP
+                  WHERE t.token_hash=? AND t.revoked_at IS NULL AND t.expires_at>CURRENT_TIMESTAMP
                     AND t.last_used_at>CURRENT_TIMESTAMP-INTERVAL '30 minutes'
                   """,(rs,n)->new SessionInfo(rs.getObject("id",UUID.class),
-                      rs.getObject("user_id",UUID.class),rs.getString("role"),rs.getString("token_kind"),
+                      rs.getObject("user_id",UUID.class),rs.getObject("family_id",UUID.class),rs.getString("role"),rs.getString("token_kind"),
                       rs.getBoolean("mfa_verified"),
                       rs.getTimestamp("mfa_verified_at")==null?null:rs.getTimestamp("mfa_verified_at").toInstant(),
                       rs.getTimestamp("last_used_at").toInstant()),sha256(token));
@@ -300,7 +305,7 @@ public class SecurityConfig {
                 }
                 var authentication=new UsernamePasswordAuthenticationToken(user.userId(),null,
                     List.of(new SimpleGrantedAuthority(authority)));
-                authentication.setDetails(new SessionDetails(user.tokenId(),user.mfaVerified(),
+                authentication.setDetails(new SessionDetails(user.tokenId(),user.familyId(),user.mfaVerified(),
                     user.mfaVerifiedAt(),user.tokenKind()));
                 SecurityContextHolder.getContext().setAuthentication(authentication);
               } else {

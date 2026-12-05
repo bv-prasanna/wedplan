@@ -85,6 +85,7 @@ public class AuthRateLimitFilter extends OncePerRequestFilter {
         || "/api/v1/auth/email-verification/confirm".equals(path)
         || "/api/v1/auth/mfa/verify".equals(path)
         || "/api/v1/auth/mfa/step-up".equals(path)
+        || "/api/v1/auth/refresh".equals(path)
         || "/api/v1/account/mfa/enroll".equals(path)
         || "/api/v1/account/mfa/confirm".equals(path));
   }

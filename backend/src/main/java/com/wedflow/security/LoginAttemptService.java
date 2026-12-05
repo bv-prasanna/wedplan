@@ -36,7 +36,8 @@ public class LoginAttemptService {
   }
   @Scheduled(fixedDelayString="${WEDFLOW_AUTH_STATE_CLEANUP_MS:3600000}")
   public void cleanupExpiredAuthenticationState(){
-    db.update("DELETE FROM auth_tokens WHERE expires_at<CURRENT_TIMESTAMP-INTERVAL '1 day'");
+    db.update("DELETE FROM auth_tokens WHERE expires_at<CURRENT_TIMESTAMP-INTERVAL '1 day' OR revoked_at<CURRENT_TIMESTAMP-INTERVAL '7 days'");
+    db.update("DELETE FROM auth_refresh_tokens WHERE expires_at<CURRENT_TIMESTAMP-INTERVAL '1 day' OR revoked_at<CURRENT_TIMESTAMP-INTERVAL '7 days'");
     db.update("DELETE FROM auth_login_attempts WHERE window_started_at<CURRENT_TIMESTAMP-INTERVAL '2 days'");
   }
 }

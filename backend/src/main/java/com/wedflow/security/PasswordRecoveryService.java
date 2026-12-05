@@ -132,6 +132,7 @@ public class PasswordRecoveryService {
         WHERE user_id=? AND purpose='PASSWORD_RESET' AND used_at IS NULL
         """, userId);
     db.update("DELETE FROM auth_tokens WHERE user_id=?", userId);
+    db.update("DELETE FROM auth_refresh_tokens WHERE user_id=?", userId);
     // Login failure throttles are scoped to email/client pairs and expire automatically.
   }
 

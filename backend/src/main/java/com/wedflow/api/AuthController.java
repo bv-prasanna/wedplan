@@ -38,6 +38,7 @@ public class AuthController {
   private final EmailVerificationService verification;
   private final SessionTokenService tokens;
   private final long accessTokenTtlMinutes;
+  private final int refreshTokenTtlDays;
   private final String dummyPasswordHash;
 
   private record LoginUser(UUID id,String passwordHash,String role,Timestamp emailVerifiedAt) {}
@@ -45,27 +46,32 @@ public class AuthController {
   @Autowired
   public AuthController(JdbcTemplate db,PasswordEncoder encoder,LoginAttemptService attempts,
       EmailVerificationService verification,SessionTokenService tokens,
-      @Value("${wedflow.security.access-token-ttl-minutes:120}") long accessTokenTtlMinutes) {
-    if(accessTokenTtlMinutes<5||accessTokenTtlMinutes>1440)
-      throw new IllegalStateException("WEDFLOW_ACCESS_TOKEN_TTL_MINUTES must be between 5 and 1440");
+      @Value("${wedflow.security.access-token-ttl-minutes:15}") long accessTokenTtlMinutes,
+      @Value("${wedflow.security.refresh-token-ttl-days:14}") int refreshTokenTtlDays) {
+    if(accessTokenTtlMinutes<5||accessTokenTtlMinutes>60||refreshTokenTtlDays<1||refreshTokenTtlDays>30)
+      throw new IllegalStateException("Access token TTL must be 5–60 minutes and refresh TTL 1–30 days");
     this.db=db;this.encoder=encoder;this.attempts=attempts;this.verification=verification;
-    this.tokens=tokens;this.accessTokenTtlMinutes=accessTokenTtlMinutes;
+    this.tokens=tokens;this.accessTokenTtlMinutes=accessTokenTtlMinutes;this.refreshTokenTtlDays=refreshTokenTtlDays;
     this.dummyPasswordHash=encoder.encode(UUID.randomUUID()+UUID.randomUUID().toString());
   }
 
   /** Compatibility constructor for focused unit tests. */
   public AuthController(JdbcTemplate db,PasswordEncoder encoder,LoginAttemptService attempts,long ttl) {
-    this(db,encoder,attempts,null,null,ttl);
+    this(db,encoder,attempts,null,null,ttl,14);
   }
 
   public record Credentials(@NotBlank @Email @Size(max=254) String email,
       @NotBlank @Size(min=12,max=128) String password) {}
   public record TokenResponse(String accessToken,String tokenType,long expiresInSeconds,
-      boolean mfaRequired,boolean mfaSetupRequired) {
+      boolean mfaRequired,boolean mfaSetupRequired,String refreshToken) {
     public TokenResponse(String accessToken,String tokenType,long expiresInSeconds) {
-      this(accessToken,tokenType,expiresInSeconds,false,false);
+      this(accessToken,tokenType,expiresInSeconds,false,false,null);
+    }
+    public TokenResponse(String accessToken,String tokenType,long expiresInSeconds,boolean mfaRequired,boolean mfaSetupRequired) {
+      this(accessToken,tokenType,expiresInSeconds,mfaRequired,mfaSetupRequired,null);
     }
   }
+  public record RefreshRequest(@NotBlank @jakarta.validation.constraints.Pattern(regexp="[0-9a-f]{64}") String refreshToken) {}
 
   private static boolean bcryptCompatible(String password) {
     return password!=null&&password.getBytes(StandardCharsets.UTF_8).length<=BCRYPT_MAX_PASSWORD_BYTES;
@@ -139,9 +145,16 @@ public class AuthController {
     }
 
     if(tokens==null)throw new IllegalStateException("Session token service is unavailable");
-    SessionTokenService.IssuedToken issued=tokens.issue(user.id(),"ACCESS",accessTokenTtlMinutes,false);
+    SessionTokenService.IssuedSession issued=tokens.issueSession(user.id(),accessTokenTtlMinutes,refreshTokenTtlDays,false);
     LOG.info("security_event=login_succeeded requestId={}",requestId);
-    return new TokenResponse(issued.accessToken(),"Bearer",issued.expiresInSeconds(),false,false);
+    return new TokenResponse(issued.accessToken(),"Bearer",issued.expiresInSeconds(),false,false,issued.refreshToken());
+  }
+
+  @PostMapping("/refresh")
+  public TokenResponse refresh(@Valid @RequestBody RefreshRequest input) {
+    SessionTokenService.IssuedSession issued=tokens.rotate(input.refreshToken(),accessTokenTtlMinutes,refreshTokenTtlDays);
+    if(issued==null)throw new ResponseStatusException(HttpStatus.UNAUTHORIZED,"Session expired or refresh token was already used.");
+    return new TokenResponse(issued.accessToken(),"Bearer",issued.expiresInSeconds(),false,false,issued.refreshToken());
   }
 
   @PostMapping("/logout")
@@ -150,7 +163,8 @@ public class AuthController {
   public void logout(@RequestHeader(value="Authorization",required=false) String authorization) {
     if(authorization==null||!authorization.startsWith("Bearer "))
       throw new ResponseStatusException(HttpStatus.UNAUTHORIZED);
-    db.update("DELETE FROM auth_tokens WHERE token_hash=? AND user_id=?",
-        SecurityConfig.sha256(authorization.substring(7)),SecurityConfig.currentUser());
+    UUID user=SecurityConfig.currentUser(),family=SecurityConfig.currentFamilyId();
+    db.update("UPDATE auth_tokens SET revoked_at=CURRENT_TIMESTAMP WHERE user_id=? AND family_id=?",user,family);
+    db.update("UPDATE auth_refresh_tokens SET revoked_at=CURRENT_TIMESTAMP WHERE user_id=? AND family_id=? AND revoked_at IS NULL",user,family);
   }
 }
