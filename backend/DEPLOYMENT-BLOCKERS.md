@@ -1,34 +1,50 @@
 # WedFlow — deployment blockers and release gates
 
-**Status: BLOCKED (source updated 10 November 2026).** A committed feature or test is not a successful build, deployed migration or proven security control.
+**Status: BLOCKED — source changes are on a review branch; no successful security workflow or production UAT is verified.** A committed feature or test is not proof of a deployed control.
 
 ## Mandatory P0 gates
 
-- [ ] Java 21 `mvn -B -f backend/pom.xml clean verify` passes at the **release SHA**; inspect Surefire, JaCoCo and regression test results.
-- [ ] Node `cd web && npm run verify` passes and web files are served in a real browser across desktop/mobile viewports.
-- [ ] Flyway **V1–V12** validates and migrates on fresh PostgreSQL UAT; schema/constraints and migrations verified against a tested restore.
-- [ ] RBAC and ownership negative tests: customer cannot approve vendors or request a refund, vendor cannot read other vendor's enquiries, admin-only queue protected.
-- [ ] Razorpay test-mode checkout, signed captured/failed callbacks, duplicate/replayed webhook, order creation failure and reconciliation scenarios pass.
-- [ ] Admin cancellation refund is queued once; concurrent same-request-key submissions never double-refund; provider timeout/crash/early callback is reconciled before any retry.
-- [ ] No provider status is misrepresented: QUEUED, PROCESSING and PENDING are not PROCESSED; no email delivery used to prove captured money.
-- [ ] Stale notification leases and bounded retries work; email provider configured; SMS features not advertised without a real adapter.
-- [ ] Admin bootstrap credentials used only once, secured and removed; customer identity recovery/verification and privileged MFA roadmap approved.
-- [ ] Guest/PII and geolocation consent, retention, TLS, CSP, CORS, rate limiting, request IDs, auth error statuses and secrets handling reviewed.
-- [ ] Full page-by-page UAT, keyboard/screen-reader/mobile visuals and payment error/success messages signed.
-- [ ] Production environment, database backup/restore, error alerts, webhook monitoring, incident/on-call owner and rollback procedure verified.
+- [ ] Java 21 Maven clean verify passes at the release SHA; inspect Surefire and JaCoCo reports.
+- [ ] Node npm verify passes; test public login, forgot-password and reset-password routes in a browser.
+- [ ] Flyway V1–V14 validates and migrates on fresh PostgreSQL UAT; verify constraints and restore evidence.
+- [ ] Anonymous admin request returns 401; customer/vendor wrong-role request returns 403; owner isolation tested for every ID-bearing route.
+- [ ] Auth per-IP limiter works behind the actual trusted proxy chain; spoofed XFF is ignored; limiter DB failure returns 503.
+- [ ] Password reset is generic for known/unknown email, email delivery works, tokens expire after 20 minutes, replay is denied, and all previous sessions are revoked.
+- [ ] Bootstrap secrets are supplied once through secret manager and removed; no public admin registration.
+- [ ] Exact production WEDFLOW_ALLOWED_ORIGINS; exact API host added to browser CSP connect-src; test real CORS preflight.
+- [ ] Reverse proxy strips client-supplied forwarded headers and enforces HTTPS, body/header size limits and safe host forwarding.
+- [ ] Request/correlation IDs, safe 400/401/403/404/405/409/413/415/429/500 errors and security logs verified without PII/secrets.
+- [ ] Razorpay test-mode checkout, signed capture/failure, duplicate/replayed webhook, refund queue, timeout and manual reconciliation pass.
+- [ ] Full page-by-page UI, mobile, keyboard, screen-reader and payment-state UAT signed.
+- [ ] TLS, database least privilege, encryption-at-rest, backup/restore, alerting, secret rotation, audit retention and incident/on-call owner verified.
+- [ ] SCA/SAST/DAST and independent penetration test completed or formally risk-accepted.
 
-## Known functional limitations
+## Implemented security controls in source
 
-- Account registration is not verified by email; password recovery and staff MFA are not complete.
-- Vendor settlements are bookkeeping placeholders and do not implement vendor payouts/reconciliation.
-- Quote line items/versioning, planners/collaboration, guest seating/dietary mapping, full support workflow and advanced reports remain incomplete.
-- Razorpay order creation still performs a provider API call during a database transaction, which must be hardened for uncertain provider outcomes before high-volume production.
-- Refund PROCESSING and REQUIRES_RECONCILIATION statuses require gateway reconciliation runbook; no automatic retry is allowed without proof.
-- Email delivery is at-least-once and can duplicate a message after a crash; SMS adapter is not implemented.
-- Audit recording after request completion is best-effort and not a strong transactional compliance record.
+- Opaque hashed bearer tokens, BCrypt cost 12, 72 UTF-8-byte password ceiling, dummy bcrypt comparison and 120-minute default access-token TTL.
+- PostgreSQL-backed auth rate limits by client address/route; explicit trusted proxy parsing; email login lockout and recovery throttles.
+- One-time 256-bit password recovery code with 20-minute expiry, hash-only persistence, generic public response, single use and session revocation.
+- Method-level administrator/finance authorization plus existing SQL owner checks.
+- 1 MiB API body cap including chunked payloads, 16 KiB request-header limit, safe problem JSON and server-generated request/correlation IDs.
+- CORS allowlist, static CSP/HSTS/browser headers, security-event logs and limited API telemetry.
+- Actuator health/info only, hidden details, liveness/readiness probes.
+- Dependabot monthly Maven and GitHub Actions update checks.
 
-## Runbooks and source of truth
+## Remaining security gaps
 
-[Architecture](../docs/architecture-kt/SYSTEM_ARCHITECTURE.md) · [Deployment](../docs/architecture-kt/DEPLOYMENT_TOPOLOGIES.md) · [Full logical ER](../docs/architecture-kt/ER_FULL_DOMAIN.md) · [Schema index](../docs/architecture-kt/SCHEMA_INDEX.md) · [Safe migration tool](../docs/architecture-kt/migrate-safe.sh) · [Maintenance and KT](../docs/architecture-kt/DEPLOYMENT_MAINTENANCE_KT.md) · [UAT test matrix](../docs/SCREEN-BY-SCREEN-UAT-2026-11-10.md).
+- Email verification, MFA/step-up for administrators and finance, and refresh-token rotation.
+- Global business-API rate limits and quotas.
+- Per-email lockout can be abused to temporarily lock a victim account; operational monitoring and a less DoS-prone policy still required.
+- Best-effort audit persistence is not tamper-evident or guaranteed in the same transaction as business changes.
+- No independent security review, SAST/DAST/SCA report, penetration test or production environment validation.
+- Client-provided geolocation is not trusted proof of physical presence; it is optional and labelled CLIENT_REPORTED.
 
-**No live production deployment or UAT signoff should be inferred from GitHub commits.**
+## Known product limitations
+
+Vendor settlement/payouts, quote versioning, planner collaboration, guest seating/dietary mapping, support/disputes and advanced analytics remain incomplete. Razorpay order creation still requires provider reconciliation hardening; refund PROCESSING/REQUIRES_RECONCILIATION requires provider-side evidence before any manual action. Email delivery is at-least-once and can duplicate after a crash; SMS is not implemented.
+
+## Runbooks
+
+[Security comparison](../docs/architecture-kt/SECURITY-BASELINE-BUILDPRO.md) · [Security matrix](../docs/architecture-kt/SECURITY-REMEDIATION-MATRIX.md) · [Security tests](../docs/architecture-kt/SECURITY-TEST-MATRIX.md) · [Architecture](../docs/architecture-kt/SYSTEM_ARCHITECTURE.md) · [Deployment](../docs/architecture-kt/DEPLOYMENT_TOPOLOGIES.md) · [ER](../docs/architecture-kt/ER_FULL_DOMAIN.md) · [Schema](../docs/architecture-kt/SCHEMA_INDEX.md) · [Migration script](../docs/architecture-kt/migrate-safe.sh) · [Maintenance/KT](../docs/architecture-kt/DEPLOYMENT_MAINTENANCE_KT.md).
+
+**No production deployment or UAT signoff should be inferred from GitHub commits.**
