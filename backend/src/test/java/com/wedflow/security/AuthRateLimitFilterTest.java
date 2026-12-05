@@ -83,6 +83,12 @@ class AuthRateLimitFilterTest {
   }
 
   @Test
+  void rejectsInvalidTrustedProxyConfiguration() {
+    assertThrows(IllegalStateException.class,
+        () -> new AuthRateLimitFilter(mock(JdbcTemplate.class), new ObjectMapper(), 20, "10.0.0.0/8"));
+  }
+
+  @Test
   void rejectsInvalidRateLimitConfiguration() {
     assertThrows(IllegalStateException.class,
         () -> new AuthRateLimitFilter(mock(JdbcTemplate.class), new ObjectMapper(), 2, ""));
