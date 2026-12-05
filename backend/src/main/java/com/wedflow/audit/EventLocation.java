@@ -7,6 +7,7 @@ public record EventLocation(BigDecimal latitude,BigDecimal longitude,String sour
   if(latitude!=null&&(latitude.compareTo(BigDecimal.valueOf(-90))<0||latitude.compareTo(BigDecimal.valueOf(90))>0))throw new IllegalArgumentException("Latitude out of range");
   if(longitude!=null&&(longitude.compareTo(BigDecimal.valueOf(-180))<0||longitude.compareTo(BigDecimal.valueOf(180))>0))throw new IllegalArgumentException("Longitude out of range");
   if(accuracyMeters!=null&&accuracyMeters.signum()<0)throw new IllegalArgumentException("Accuracy must be nonnegative");
+  if(accuracyMeters!=null&&accuracyMeters.compareTo(BigDecimal.valueOf(1_000_000))>0)throw new IllegalArgumentException("Accuracy exceeds supported range");
   if(source==null||source.isBlank())source="UNAVAILABLE";
   if(source.length()>30)throw new IllegalArgumentException("Location source too long");
   if(unavailableReason!=null&&unavailableReason.length()>80)throw new IllegalArgumentException("Reason too long");
