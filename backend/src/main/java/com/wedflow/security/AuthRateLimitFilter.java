@@ -24,7 +24,7 @@ import java.util.stream.Collectors;
 /**
  * PostgreSQL-backed authentication endpoint throttling.
  *
- * Only POST /login and /register are limited. The remote address is used unless
+ * Only POST login, registration and password-recovery routes are limited. The remote address is used unless
  * the immediate peer is explicitly trusted; X-Forwarded-For is never trusted
  * merely because a client supplied it. Only a SHA-256 digest is persisted.
  */
@@ -33,17 +33,18 @@ public class AuthRateLimitFilter extends OncePerRequestFilter {
   private static final String UPSERT = """
       INSERT INTO auth_client_rate_limits
         (route_key,client_hash,window_started_at,request_count,blocked_until)
-      VALUES (?, ?, date_trunc('minute',CURRENT_TIMESTAMP), 1, NULL)
+      VALUES (?, ?, CURRENT_TIMESTAMP, 1, NULL)
       ON CONFLICT (route_key,client_hash) DO UPDATE SET
         request_count=CASE
-          WHEN auth_client_rate_limits.window_started_at < date_trunc('minute',CURRENT_TIMESTAMP)
+          WHEN auth_client_rate_limits.window_started_at < CURRENT_TIMESTAMP - INTERVAL '1 minute'
           THEN 1 ELSE auth_client_rate_limits.request_count+1 END,
         window_started_at=CASE
-          WHEN auth_client_rate_limits.window_started_at < date_trunc('minute',CURRENT_TIMESTAMP)
-          THEN date_trunc('minute',CURRENT_TIMESTAMP)
-          ELSE auth_client_rate_limits.window_started_at END,
+          WHEN auth_client_rate_limits.window_started_at < CURRENT_TIMESTAMP - INTERVAL '1 minute'
+          THEN CURRENT_TIMESTAMP ELSE auth_client_rate_limits.window_started_at END,
         blocked_until=CASE
-          WHEN auth_client_rate_limits.window_started_at < date_trunc('minute',CURRENT_TIMESTAMP)
+          WHEN auth_client_rate_limits.blocked_until > CURRENT_TIMESTAMP
+          THEN auth_client_rate_limits.blocked_until
+          WHEN auth_client_rate_limits.window_started_at < CURRENT_TIMESTAMP - INTERVAL '1 minute'
           THEN NULL
           WHEN auth_client_rate_limits.request_count+1 >= ?
           THEN CURRENT_TIMESTAMP + INTERVAL '1 minute'
