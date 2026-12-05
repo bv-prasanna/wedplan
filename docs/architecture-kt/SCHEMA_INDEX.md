@@ -1,6 +1,6 @@
 # WedPlan/WedFlow - SQL and ER Catalog
 
-> The repository currently contains **12** Flyway SQL migration files (V1–V12), indexed on 2026-11-10. **Source-derived**, not verified live PostgreSQL physical schema.
+> The repository currently contains **14** Flyway SQL migration files (V1–V14), source-indexed on 2026-12-05. **Source-derived**, not verified live PostgreSQL physical schema.
 
 ## Migration source links
 - [`V1__initial.sql`](../../backend/src/main/resources/db/migration/V1__initial.sql)
@@ -15,6 +15,8 @@
 - [`V10__audit_http_context.sql`](../../backend/src/main/resources/db/migration/V10__audit_http_context.sql) — request ID and HTTP status audit metadata
 - [`V11__refund_authorization_and_queue.sql`](../../backend/src/main/resources/db/migration/V11__refund_authorization_and_queue.sql) — admin decision metadata, request key, queued dispatch and provider reconciliation
 - [`V12__notification_delivery_recovery.sql`](../../backend/src/main/resources/db/migration/V12__notification_delivery_recovery.sql) — delivery lease, delayed retry and diagnostic category
+- [`V13__auth_client_rate_limits.sql`](../../backend/src/main/resources/db/migration/V13__auth_client_rate_limits.sql) — hashed per-client/per-route login and registration throttling
+- [`V14__password_recovery_tokens.sql`](../../backend/src/main/resources/db/migration/V14__password_recovery_tokens.sql) — single-use password-reset token hashes and pseudonymized per-email recovery throttling
 
 ## ER model — newly created tables and explicit references
 ```mermaid
@@ -531,3 +533,13 @@ Introduced by [`V7__razorpay.sql`](../../backend/src/main/resources/db/migration
 | `notification_outbox` | `claimed_at`; `next_attempt_at`; `last_error_type`; index `(status,next_attempt_at,created_at)` | Recover stale sends and rate-limit retry attempts |
 
 **Full logical ER:** [ER_FULL_DOMAIN.md](ER_FULL_DOMAIN.md). **Physical model:** export from the approved PostgreSQL instance with [migrate-safe.sh](migrate-safe.sh) `export-schema` mode; this Markdown catalogue does not represent the live applied schema. No automatic database changes were performed by editing these documents.
+
+## Security schema additions (V13–V14)
+
+| Table | Key fields | Purpose / data classification |
+|---|---|---|
+| `auth_client_rate_limits` | `route_key`, `client_hash CHAR(64)`, `window_started_at`, `request_count`, `blocked_until` | Fixed-window auth throttling; stores only SHA-256 address digests, never raw IPs |
+| `auth_action_tokens` | `user_id`, `token_hash CHAR(64)`, `purpose`, `expires_at`, `used_at` | Short-lived password-reset token hashes; raw token is sent asynchronously and is not persisted |
+| `auth_recovery_requests` | `email_hash CHAR(64)`, `window_started_at`, `request_count`, `blocked_until` | Per-email reset throttling without storing email in this table |
+
+The physical schema is created only when Flyway applies these migrations. This catalogue does not claim that any live database has V13 or V14 installed. Use the guarded migration runbook and verify `flyway_schema_history` on the target database.
