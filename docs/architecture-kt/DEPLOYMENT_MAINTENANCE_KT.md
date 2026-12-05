@@ -148,7 +148,7 @@ The browser Content-Security-Policy intentionally restricts connect-src to same-
 
 - Access tokens are opaque random values; only their SHA-256 hashes are stored. Default expiry is two hours. Logout and logout-all delete server-side token records.
 - Password recovery always returns the same public message. If the account exists, a one-time 256-bit code is sent by Brevo; the database stores only its hash. The code expires in 20 minutes, can be used once, and successful reset revokes every active session.
-- Authentication IP limits are persisted in PostgreSQL. X-Forwarded-For is trusted only when the immediate TCP peer is explicitly listed. The reverse proxy must strip incoming client-supplied forwarded headers and set its own trusted chain.
+- Authentication IP limits are persisted in PostgreSQL. X-Forwarded-For is trusted only when the immediate TCP peer is explicitly listed. The backend sets server.forward-headers-strategy=none. The reverse proxy must strip incoming client-supplied forwarded headers, inject its own X-Forwarded-For chain, be listed by exact immediate-peer IP and set HSTS on API responses.
 - Admin/finance operations use database-loaded authorities and method-level role guards in addition to controller/SQL checks.
 - No email verification or MFA/step-up exists yet. Do not represent the product as having either.
 
