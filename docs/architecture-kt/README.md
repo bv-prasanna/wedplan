@@ -56,3 +56,5 @@ The administrator account may be provisioned **once** with `WEDFLOW_BOOTSTRAP_AD
 - [Monthly dependency update policy](../../.github/dependabot.yml)
 
 Current Flyway source count is **14 (V1–V14)**. The security branch has not yet completed its PostgreSQL-backed Maven workflow, JaCoCo report or browser/provider UAT.
+
+- [Manual CodeQL security analysis](../../.github/workflows/manual-security-analysis.yml) — Java and JavaScript, workflow_dispatch only.
