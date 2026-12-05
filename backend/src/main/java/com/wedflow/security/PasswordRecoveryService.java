@@ -108,7 +108,7 @@ public class PasswordRecoveryService {
   @Transactional
   public void reset(String token, String newPassword) {
     if (token == null || !token.matches("[0-9a-f]{64}") ||
-        newPassword == null || newPassword.length() < 12 || newPassword.length() > 128 ||
+        newPassword == null || newPassword.isBlank() || newPassword.length() < 12 || newPassword.length() > 128 ||
         newPassword.getBytes(StandardCharsets.UTF_8).length > 72) {
       throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
           "The reset code or password is invalid or expired.");
