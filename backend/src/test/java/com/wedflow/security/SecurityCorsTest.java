@@ -12,5 +12,7 @@ class SecurityCorsTest {
    CorsConfiguration cors=config.corsConfigurationSource("https://wedflow.example")
       .getCorsConfiguration(new org.springframework.mock.web.MockHttpServletRequest("GET","/api/v1/weddings"));
    assertTrue(cors.getExposedHeaders().contains("X-Request-ID"));
+   assertTrue(cors.getExposedHeaders().contains("X-Correlation-ID"));
+   assertTrue(cors.getExposedHeaders().contains("Retry-After"));
  }
 }
