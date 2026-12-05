@@ -55,6 +55,7 @@ class SecurityApiIntegrationTest {
       String tokenBody = mvc.perform(post("/api/v1/auth/login").contentType(MediaType.APPLICATION_JSON)
               .content(mapper.writeValueAsString(java.util.Map.of("email", email, "password", password))))
           .andExpect(status().isOk())
+          .andExpect(header().string("Cache-Control", "no-store"))
           .andReturn().getResponse().getContentAsString();
       JsonNode token = mapper.readTree(tokenBody);
 
