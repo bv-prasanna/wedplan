@@ -5,97 +5,206 @@ import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.boot.web.servlet.FilterRegistrationBean;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.beans.factory.annotation.Value;
-import org.springframework.web.cors.CorsConfiguration;
-import org.springframework.web.cors.UrlBasedCorsConfigurationSource;
-import org.springframework.web.cors.CorsConfigurationSource;
-import java.util.Arrays;
 import org.springframework.http.HttpStatus;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
+import org.springframework.security.config.annotation.method.configuration.EnableMethodSecurity;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.http.SessionCreationPolicy;
+import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.security.web.SecurityFilterChain;
 import org.springframework.security.web.authentication.UsernamePasswordAuthenticationFilter;
+import org.springframework.security.web.header.writers.ReferrerPolicyHeaderWriter;
 import org.springframework.stereotype.Component;
+import org.springframework.web.cors.CorsConfiguration;
+import org.springframework.web.cors.UrlBasedCorsConfigurationSource;
+import org.springframework.web.cors.CorsConfigurationSource;
 import org.springframework.web.filter.OncePerRequestFilter;
 import org.springframework.web.server.ResponseStatusException;
+
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
-import java.time.OffsetDateTime;
+import java.util.Arrays;
 import java.util.HexFormat;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 
 @Configuration
+@EnableMethodSecurity
 public class SecurityConfig {
-  @Bean CorsConfigurationSource corsConfigurationSource(@Value("${WEDFLOW_ALLOWED_ORIGINS:}") String origins) {
-    CorsConfiguration config=new CorsConfiguration();
-    if(!origins.isBlank()) config.setAllowedOrigins(Arrays.stream(origins.split(",")).map(String::trim).filter(v->!v.isEmpty()).toList());
-    config.setAllowedMethods(List.of("GET","POST","PATCH","PUT","DELETE","OPTIONS"));
-    config.setAllowedHeaders(List.of("Authorization","Content-Type","X-Geo-Latitude","X-Geo-Longitude","X-Geo-Accuracy-M"));
-    // Permit the browser to display a safe support reference from API errors.
-    config.setExposedHeaders(List.of("X-Request-ID"));
+  private static final Logger LOG = LoggerFactory.getLogger(SecurityConfig.class);
+
+  @Bean
+  CorsConfigurationSource corsConfigurationSource(
+      @Value("${WEDFLOW_ALLOWED_ORIGINS:}") String origins) {
+    CorsConfiguration config = new CorsConfiguration();
+    if (!origins.isBlank()) {
+      config.setAllowedOrigins(Arrays.stream(origins.split(","))
+          .map(String::trim).filter(v -> !v.isEmpty()).toList());
+    }
+    config.setAllowedMethods(List.of("GET", "POST", "PATCH", "PUT", "DELETE", "OPTIONS"));
+    config.setAllowedHeaders(List.of("Authorization", "Content-Type", "X-Geo-Latitude",
+        "X-Geo-Longitude", "X-Geo-Accuracy-M"));
+    config.setExposedHeaders(List.of("X-Request-ID", "X-Correlation-ID", "Retry-After"));
+    config.setAllowCredentials(false);
     config.setMaxAge(3600L);
-    UrlBasedCorsConfigurationSource source=new UrlBasedCorsConfigurationSource();
-    source.registerCorsConfiguration("/api/**",config);
+    UrlBasedCorsConfigurationSource source = new UrlBasedCorsConfigurationSource();
+    source.registerCorsConfiguration("/api/**", config);
     return source;
   }
-  @Bean PasswordEncoder passwordEncoder(){return new BCryptPasswordEncoder(12);}
-  @Bean SecurityFilterChain security(HttpSecurity http, BearerFilter bearer, ObjectMapper mapper) throws Exception {
-    return http.csrf(csrf->csrf.disable()).cors(cors->{}).headers(headers->headers.contentTypeOptions(opts->{}).frameOptions(frame->frame.deny()))
-      .sessionManagement(s->s.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
-      .exceptionHandling(ex->ex
-        .authenticationEntryPoint((req,res,err)->{
-          res.setStatus(HttpStatus.UNAUTHORIZED.value());
-          res.setContentType("application/problem+json");
-          res.setHeader("Cache-Control","no-store");
-          mapper.writeValue(res.getWriter(),Map.of(
-            "title","Unauthorized","status",401,"code","UNAUTHORIZED",
-            "detail","Authentication is required.",
-            "requestId",String.valueOf(req.getAttribute("requestId"))));
-        })
-        .accessDeniedHandler((req,res,err)->{
-          res.setStatus(HttpStatus.FORBIDDEN.value());
-          res.setContentType("application/problem+json");
-          mapper.writeValue(res.getWriter(),Map.of(
-            "title","Forbidden","status",403,"code","FORBIDDEN",
-            "detail","You do not have permission to perform this action.",
-            "requestId",String.valueOf(req.getAttribute("requestId"))));
-        }))
-      .authorizeHttpRequests(a->a.requestMatchers("/api/v1/auth/register","/api/v1/auth/login","/api/v1/vendors","/actuator/health","/api/v1/razorpay/webhook").permitAll().anyRequest().authenticated())
-      .addFilterBefore(bearer,UsernamePasswordAuthenticationFilter.class).build();
+
+  @Bean
+  PasswordEncoder passwordEncoder() {
+    return new BCryptPasswordEncoder(12);
   }
-  public static UUID currentUser(){
-    var auth=SecurityContextHolder.getContext().getAuthentication();
-    if(auth==null || !(auth.getPrincipal() instanceof UUID id)) throw new ResponseStatusException(HttpStatus.UNAUTHORIZED);
+
+  @Bean
+  AuthRateLimitFilter authRateLimitFilter(JdbcTemplate db, ObjectMapper mapper,
+      @Value("${WEDFLOW_AUTH_RATE_LIMIT_PER_MINUTE:20}") int limit,
+      @Value("${WEDFLOW_AUTH_TRUSTED_PROXIES:}") String trustedProxies) {
+    return new AuthRateLimitFilter(db, mapper, limit, trustedProxies);
+  }
+
+  // These filters are installed only inside Spring Security's ordered chain,
+  // not also as duplicate servlet-container filters.
+  @Bean
+  FilterRegistrationBean<AuthRateLimitFilter> authRateLimitServletRegistration(
+      AuthRateLimitFilter filter) {
+    FilterRegistrationBean<AuthRateLimitFilter> registration = new FilterRegistrationBean<>(filter);
+    registration.setEnabled(false);
+    return registration;
+  }
+
+  @Bean
+  FilterRegistrationBean<BearerFilter> bearerServletRegistration(BearerFilter filter) {
+    FilterRegistrationBean<BearerFilter> registration = new FilterRegistrationBean<>(filter);
+    registration.setEnabled(false);
+    return registration;
+  }
+
+  @Bean
+  SecurityFilterChain security(HttpSecurity http, BearerFilter bearer,
+      AuthRateLimitFilter rateLimit, ObjectMapper mapper) throws Exception {
+    return http
+        // Stateless bearer tokens are sent in Authorization, never ambient cookies.
+        .csrf(csrf -> csrf.disable())
+        .cors(cors -> {})
+        .headers(headers -> headers
+            .contentTypeOptions(opts -> {})
+            .frameOptions(frame -> frame.deny())
+            .referrerPolicy(referrer -> referrer.policy(
+                ReferrerPolicyHeaderWriter.ReferrerPolicy.STRICT_ORIGIN_WHEN_CROSS_ORIGIN)))
+        .sessionManagement(s -> s.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
+        .exceptionHandling(ex -> ex
+            .authenticationEntryPoint((req, res, err) -> {
+              String requestId = String.valueOf(req.getAttribute("requestId"));
+              LOG.warn("security_event=authentication_required requestId={} method={} path={}",
+                  requestId, req.getMethod(), req.getRequestURI());
+              res.setStatus(HttpStatus.UNAUTHORIZED.value());
+              res.setContentType("application/problem+json");
+              res.setHeader("Cache-Control", "no-store");
+              res.setHeader("Pragma", "no-cache");
+              res.setHeader("WWW-Authenticate", "Bearer");
+              mapper.writeValue(res.getWriter(), Map.of(
+                  "title", "Unauthorized", "status", 401, "code", "UNAUTHORIZED",
+                  "detail", "Authentication is required.", "requestId", requestId));
+            })
+            .accessDeniedHandler((req, res, err) -> {
+              String requestId = String.valueOf(req.getAttribute("requestId"));
+              LOG.warn("security_event=authorization_denied requestId={} method={} path={}",
+                  requestId, req.getMethod(), req.getRequestURI());
+              res.setStatus(HttpStatus.FORBIDDEN.value());
+              res.setContentType("application/problem+json");
+              res.setHeader("Cache-Control", "no-store");
+              res.setHeader("Pragma", "no-cache");
+              mapper.writeValue(res.getWriter(), Map.of(
+                  "title", "Forbidden", "status", 403, "code", "FORBIDDEN",
+                  "detail", "You do not have permission to perform this action.",
+                  "requestId", requestId));
+            }))
+        .authorizeHttpRequests(a -> a
+            .requestMatchers("/api/v1/auth/register", "/api/v1/auth/login",
+                "/api/v1/auth/password-reset/request", "/api/v1/auth/password-reset/confirm",
+                "/api/v1/vendors", "/actuator/health", "/api/v1/razorpay/webhook").permitAll()
+            .anyRequest().authenticated())
+        .addFilterBefore(rateLimit, UsernamePasswordAuthenticationFilter.class)
+        .addFilterAfter(bearer, AuthRateLimitFilter.class)
+        .httpBasic(b -> b.disable())
+        .formLogin(f -> f.disable())
+        .logout(l -> l.disable())
+        .build();
+  }
+
+  public static UUID currentUser() {
+    var auth = SecurityContextHolder.getContext().getAuthentication();
+    if (auth == null || !(auth.getPrincipal() instanceof UUID id)) {
+      throw new ResponseStatusException(HttpStatus.UNAUTHORIZED);
+    }
     return id;
   }
-  public static String sha256(String raw){
-    try{return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(raw.getBytes(StandardCharsets.UTF_8)));}
-    catch(NoSuchAlgorithmException e){throw new IllegalStateException(e);}
+
+  public static String sha256(String raw) {
+    try {
+      return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256")
+          .digest(raw.getBytes(StandardCharsets.UTF_8)));
+    } catch (NoSuchAlgorithmException e) {
+      throw new IllegalStateException(e);
+    }
   }
-  @Component public static class BearerFilter extends OncePerRequestFilter {
+
+  @Component
+  public static class BearerFilter extends OncePerRequestFilter {
     private final JdbcTemplate db;
-    public BearerFilter(JdbcTemplate db){this.db=db;}
-    @Override protected void doFilterInternal(HttpServletRequest req,HttpServletResponse res,FilterChain chain)throws IOException,ServletException {
-      String value=req.getHeader("Authorization");
-      if(value!=null && value.startsWith("Bearer ")){
-        String token=value.substring(7);
-        if(token.matches("[0-9a-f]{64}")){
-          List<UUID> ids=db.query("SELECT user_id FROM auth_tokens WHERE token_hash=? AND expires_at > CURRENT_TIMESTAMP", (rs,n)->rs.getObject(1,UUID.class),sha256(token));
-          if(!ids.isEmpty()) SecurityContextHolder.getContext().setAuthentication(new UsernamePasswordAuthenticationToken(ids.get(0),null,List.of()));
+
+    public BearerFilter(JdbcTemplate db) {
+      this.db = db;
+    }
+
+    @Override
+    protected void doFilterInternal(HttpServletRequest req, HttpServletResponse res,
+        FilterChain chain) throws IOException, ServletException {
+      SecurityContextHolder.clearContext();
+      try {
+        String value = req.getHeader("Authorization");
+        if (value != null && value.startsWith("Bearer ")) {
+          String token = value.substring(7);
+          if (token.matches("[0-9a-f]{64}")) {
+            List<Map.Entry<UUID, String>> users = db.query("""
+                SELECT t.user_id,u.role
+                FROM auth_tokens t JOIN app_users u ON u.id=t.user_id
+                WHERE t.token_hash=? AND t.expires_at>CURRENT_TIMESTAMP
+                """, (rs, n) -> Map.entry(rs.getObject(1, UUID.class), rs.getString(2)),
+                sha256(token));
+            if (!users.isEmpty()) {
+              Map.Entry<UUID, String> user = users.get(0);
+              var authorities = List.of(new SimpleGrantedAuthority("ROLE_" + user.getValue()));
+              SecurityContextHolder.getContext().setAuthentication(
+                  new UsernamePasswordAuthenticationToken(user.getKey(), null, authorities));
+            } else {
+              LOG.warn("security_event=invalid_bearer requestId={} method={} path={}",
+                  req.getAttribute("requestId"), req.getMethod(), req.getRequestURI());
+            }
+          } else {
+            LOG.warn("security_event=malformed_bearer requestId={} method={} path={}",
+                req.getAttribute("requestId"), req.getMethod(), req.getRequestURI());
+          }
         }
+        chain.doFilter(req, res);
+      } finally {
+        SecurityContextHolder.clearContext();
       }
-      try{chain.doFilter(req,res);}finally{SecurityContextHolder.clearContext();}
     }
   }
 }
