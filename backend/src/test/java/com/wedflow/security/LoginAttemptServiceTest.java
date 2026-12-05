@@ -29,4 +29,11 @@ class LoginAttemptServiceTest {
   new LoginAttemptService(db).succeeded("CUSTOMER@example.com");
   verify(db).update(startsWith("DELETE FROM auth_login_attempts"),eq(SecurityConfig.sha256("customer@example.com")));
  }
+ @Test void cleanupRemovesExpiredTokensAndOldLoginWindows(){
+  JdbcTemplate db=mock(JdbcTemplate.class);
+  new LoginAttemptService(db).cleanupExpiredAuthenticationState();
+  verify(db).update(contains("DELETE FROM auth_tokens"),any(Object[].class));
+  verify(db).update(contains("DELETE FROM auth_login_attempts"),any(Object[].class));
+ }
 }
+
