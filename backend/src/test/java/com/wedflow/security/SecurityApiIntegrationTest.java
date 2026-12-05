@@ -15,7 +15,7 @@ import java.util.UUID;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 
-@SpringBootTest
+@SpringBootTest(properties = "WEDFLOW_AUTH_RATE_LIMIT_PER_MINUTE=1000")
 @AutoConfigureMockMvc
 class SecurityApiIntegrationTest {
   @Autowired MockMvc mvc;
@@ -70,6 +70,17 @@ class SecurityApiIntegrationTest {
       db.update("DELETE FROM app_users WHERE email=?", email);
       db.update("DELETE FROM auth_login_attempts WHERE email_hash=?", SecurityConfig.sha256(email));
     }
+  }
+
+  @Test
+  void passwordResetRequestDoesNotRevealWhetherEmailExists() throws Exception {
+    String unknown = "not-registered-" + UUID.randomUUID() + "@example.com";
+    mvc.perform(post("/api/v1/auth/password-reset/request")
+            .contentType(MediaType.APPLICATION_JSON)
+            .content(mapper.writeValueAsString(java.util.Map.of("email", unknown))))
+        .andExpect(status().isAccepted())
+        .andExpect(jsonPath("$.message").value(
+            "If the account exists, a password reset code will be sent to its email address."));
   }
 
   @Test
