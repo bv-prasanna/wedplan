@@ -66,6 +66,8 @@ public class ApiErrorHandler {
  }
  @ExceptionHandler({HttpMessageNotReadableException.class,MethodArgumentTypeMismatchException.class,MissingServletRequestParameterException.class,MissingRequestHeaderException.class})
  public ResponseEntity<ProblemDetail> malformed(Exception ex,HttpServletRequest request){
+  if(Boolean.TRUE.equals(request.getAttribute(RequestBodyLimitFilter.TOO_LARGE_ATTRIBUTE)))
+   return problem(HttpStatus.PAYLOAD_TOO_LARGE,"Request body exceeds the 1 MiB limit.",request);
   return problem(HttpStatus.BAD_REQUEST,"The request format or parameter value is invalid.",request);
  }
  @ExceptionHandler(HttpRequestMethodNotSupportedException.class)
