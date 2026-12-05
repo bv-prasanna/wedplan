@@ -97,3 +97,15 @@ sequenceDiagram
 ## Next references
 
 [Deployment topology](DEPLOYMENT_TOPOLOGIES.md) · [Full logical ER](ER_FULL_DOMAIN.md) · [SQL and migration catalogue](SCHEMA_INDEX.md) · [Operations and demo handover](DEPLOYMENT_MAINTENANCE_KT.md) · [UAT checklist](../SCREEN-BY-SCREEN-UAT-2026-11-10.md).
+
+
+## Security trust boundaries and authentication sequence
+
+- Browser uses a tab-scoped opaque bearer token; no authentication cookie is used. CSRF is disabled only because the current API accepts stateless Authorization headers and does not rely on ambient cookies.
+- The API validates the token hash and expiry against PostgreSQL, joins the current app_users role, and attaches ROLE_* authority. Method security and controller SQL ownership checks both apply.
+- Login/register/password recovery requests pass through a persistent per-client rate limiter. Forwarded client IP headers are considered only when the immediate remote peer is an explicitly trusted proxy.
+- Password reset stores only a token hash, expires in 20 minutes, and revokes all sessions on success. Reset email dispatch happens after DB commit on a bounded asynchronous executor.
+- All API requests receive a server-generated request and correlation UUID. API telemetry excludes request bodies, query strings, credentials and geolocation headers. Mutating events have best-effort audit rows with optional CLIENT_REPORTED coordinates.
+- Razorpay secrets remain server-side; checkout and webhook status are verified server-side. Browser checkout callback is not proof of capture.
+
+See [BuildPro security comparison](SECURITY-BASELINE-BUILDPRO.md), [ASVS remediation matrix](SECURITY-REMEDIATION-MATRIX.md) and [security test matrix](SECURITY-TEST-MATRIX.md). Source presence is not a penetration-test or production certification.
