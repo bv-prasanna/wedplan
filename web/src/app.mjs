@@ -543,6 +543,12 @@ async function administration(){
 }
 async function navigate(){
   const {route,tab}=current();
+  // Authentication and recovery routes must remain reachable even when a stale
+  // tab-scoped token is still present in sessionStorage.
+  if(["login","register","forgot-password","reset-password"].includes(route)){
+    await registerOrLogin();
+    return;
+  }
   if(!store.token){
     await registerOrLogin();
     return;
