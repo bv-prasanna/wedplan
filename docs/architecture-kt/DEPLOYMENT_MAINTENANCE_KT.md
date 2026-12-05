@@ -166,7 +166,7 @@ The browser Content-Security-Policy intentionally restricts connect-src to same-
 2. Test anonymous 401, customer-to-admin 403, wrong-owner IDs, invalid/revoked bearer, rate-limit 429, reset replay, and oversized chunked body 413.
 3. Test actual reverse-proxy headers, CORS preflight, CSP connect-src, TLS/HSTS and API host in the browser.
 4. Verify Brevo delivery without exposing reset codes in logs or database; test reset expiry and session revocation.
-5. Run dependency scanning, SAST/DAST and an independent penetration test; these have not yet been executed.
+5. Run the manual CodeQL workflow for Java and JavaScript, a dependency vulnerability scan/SCA, DAST and an independent penetration test; none has yet been executed for this branch.
 6. Retain test reports, release SHA, DB migration history, backup/restore evidence and UAT signoff.
 
 [BuildPro comparison](SECURITY-BASELINE-BUILDPRO.md) · [ASVS remediation matrix](SECURITY-REMEDIATION-MATRIX.md) · [Security test matrix](SECURITY-TEST-MATRIX.md) · [V1–V14 schema](SCHEMA_INDEX.md).
