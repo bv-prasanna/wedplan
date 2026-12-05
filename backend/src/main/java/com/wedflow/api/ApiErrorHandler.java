@@ -43,7 +43,9 @@ public class ApiErrorHandler {
    default -> status.is5xxServerError()?"SERVER_ERROR":"REQUEST_ERROR";
   };
   body.setProperty("code",code);
-  return ResponseEntity.status(status).header("Cache-Control","no-store").body(body);
+  ResponseEntity.BodyBuilder response=ResponseEntity.status(status).header("Cache-Control","no-store");
+  if(status==HttpStatus.TOO_MANY_REQUESTS)response.header("Retry-After","900");
+  return response.body(body);
  }
  @ExceptionHandler(ResponseStatusException.class)
  public ResponseEntity<ProblemDetail> status(ResponseStatusException ex,HttpServletRequest request){
