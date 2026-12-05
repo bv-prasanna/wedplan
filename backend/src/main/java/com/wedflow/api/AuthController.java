@@ -45,7 +45,7 @@ public class AuthController {
 
   public AuthController(JdbcTemplate db, PasswordEncoder encoder,
       LoginAttemptService attempts,
-      @Value("${WEDFLOW_ACCESS_TOKEN_TTL_MINUTES:120}") long accessTokenTtlMinutes) {
+      @Value("${wedflow.security.access-token-ttl-minutes:120}") long accessTokenTtlMinutes) {
     if (accessTokenTtlMinutes < 5 || accessTokenTtlMinutes > 1440) {
       throw new IllegalStateException("WEDFLOW_ACCESS_TOKEN_TTL_MINUTES must be between 5 and 1440");
     }
