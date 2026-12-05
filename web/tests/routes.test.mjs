@@ -81,3 +81,10 @@ test("financial refund submission requires a fresh authenticator step-up",()=>{
  assert.match(app,/name="stepUpCode"/);
  assert.match(app,/auth\/mfa\/step-up/);
 });
+
+test("opaque refresh sessions rotate on expiry and are stored per tab",()=>{
+ assert.match(app,/wedflow_refresh_token/);
+ assert.match(app,/auth\/refresh/);
+ assert.match(app,/refreshInFlight/);
+ assert.match(app,/persistTokens\(login\.accessToken,login\.refreshToken\)/);
+});

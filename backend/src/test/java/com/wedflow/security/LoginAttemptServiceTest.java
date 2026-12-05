@@ -28,6 +28,7 @@ class LoginAttemptServiceTest {
   @Test void cleanupRemovesExpiredTokensAndOldLoginWindows(){
     JdbcTemplate db=mock(JdbcTemplate.class);new LoginAttemptService(db).cleanupExpiredAuthenticationState();
     verify(db).update(contains("DELETE FROM auth_tokens"),any(Object[].class));
+    verify(db).update(contains("DELETE FROM auth_refresh_tokens"),any(Object[].class));
     verify(db).update(contains("DELETE FROM auth_login_attempts"),any(Object[].class));
   }
 }

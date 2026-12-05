@@ -5,6 +5,7 @@ const notification = document.querySelector("#toast");
 const API = String(window.WEDFLOW_API_BASE || "").replace(/\/+$/, "");
 const store = {
   token: sessionStorage.getItem("wedflow_token") || "",
+  refreshToken: sessionStorage.getItem("wedflow_refresh_token") || "",
   me: null,
   weddings: [],
   weddingId: sessionStorage.getItem("wedflow_wedding") || "",
@@ -21,38 +22,75 @@ function toast(message, error = false) {
   clearTimeout(toastTimer);
   toastTimer = setTimeout(() => { notification.hidden = true; }, 6200);
 }
-async function api(path, {method="GET", body} = {}) {
+function persistTokens(accessToken,refreshToken){
+  store.token=accessToken||"";
+  store.refreshToken=refreshToken||"";
+  if(store.token)sessionStorage.setItem("wedflow_token",store.token);
+  else sessionStorage.removeItem("wedflow_token");
+  if(store.refreshToken)sessionStorage.setItem("wedflow_refresh_token",store.refreshToken);
+  else sessionStorage.removeItem("wedflow_refresh_token");
+}
+function clearSessionTokens(){
+  persistTokens("","");
+  store.me=null;
+}
+let refreshInFlight=null;
+async function refreshSession(){
+  if(!store.refreshToken)return false;
+  if(!refreshInFlight){
+    refreshInFlight=(async()=>{
+      try{
+        const response=await fetch(API+"/api/v1/auth/refresh",{
+          method:"POST",
+          headers:{Accept:"application/json","Content-Type":"application/json"},
+          body:JSON.stringify({refreshToken:store.refreshToken}),
+          cache:"no-store"
+        });
+        const result=await response.json().catch(()=>null);
+        if(!response.ok||!result?.accessToken||!result?.refreshToken)return false;
+        persistTokens(result.accessToken,result.refreshToken);
+        return true;
+      }catch{return false;}
+    })().finally(()=>{refreshInFlight=null;});
+  }
+  return refreshInFlight;
+}
+async function api(path,{method="GET",body}={}){
+  const send=()=>fetch(API+"/api/v1"+path,{
+    method,
+    headers:{
+      Accept:"application/json",
+      ...(body===undefined?{}:{"Content-Type":"application/json"}),
+      ...(store.token?{Authorization:"Bearer "+store.token}:{}),
+      ...(method!=="GET"&&store.geo&&Date.now()-store.geo.at<300000?{
+        "X-Geo-Latitude":String(store.geo.latitude),
+        "X-Geo-Longitude":String(store.geo.longitude),
+        "X-Geo-Accuracy-M":String(store.geo.accuracy)
+      }:{})
+    },
+    body:body===undefined?undefined:JSON.stringify(body),
+    cache:"no-store"
+  });
   let response;
-  try {
-    response = await fetch(API + "/api/v1" + path, {
-      method,
-      headers: {
-        Accept: "application/json",
-        ...(body === undefined ? {} : {"Content-Type": "application/json"}),
-        ...(store.token ? {Authorization: "Bearer " + store.token} : {}),
-        ...(method !== "GET" && store.geo && Date.now() - store.geo.at < 300000 ? {
-          "X-Geo-Latitude": String(store.geo.latitude),
-          "X-Geo-Longitude": String(store.geo.longitude),
-          "X-Geo-Accuracy-M": String(store.geo.accuracy)
-        } : {})
-      },
-      body: body === undefined ? undefined : JSON.stringify(body),
-      cache: "no-store"
-    });
-  } catch {
-    throw new Error("Cannot connect to WedFlow. Check your connection and try again.");
-  }
-  let result = null;
-  if (response.status !== 204) {
-    result = await response.json().catch(() => null);
-  }
-  if (!response.ok) {
-    if (response.status === 401 && !path.startsWith("/auth/")) {
-      store.token = "";
-      store.me = null;
-      sessionStorage.removeItem("wedflow_token");
+  try{response=await send();}
+  catch{throw new Error("Cannot connect to WedFlow. Check your connection and try again.");}
+  const excludedFromRefresh=path==="/auth/login"||path==="/auth/register"||
+    path==="/auth/refresh"||path==="/auth/mfa/verify"||
+    path.startsWith("/auth/password-reset/")||path.startsWith("/auth/email-verification/");
+  if(response.status===401&&store.refreshToken&&!excludedFromRefresh){
+    const refreshed=await refreshSession();
+    if(refreshed){
+      try{response=await send();}
+      catch{throw new Error("Cannot connect to WedFlow. Check your connection and try again.");}
+    }else{
+      clearSessionTokens();
     }
-    throw parseApiError(response.status, result, response.headers.get("X-Request-ID"));
+  }
+  let result=null;
+  if(response.status!==204)result=await response.json().catch(()=>null);
+  if(!response.ok){
+    if(response.status===401&&!excludedFromRefresh)clearSessionTokens();
+    throw parseApiError(response.status,result,response.headers.get("X-Request-ID"));
   }
   return result;
 }
@@ -201,8 +239,7 @@ async function registerOrLogin() {
     root.innerHTML = `<div class="login-page"><section class="login-art"><div class="brand"><span class="brand-icon">W</span><div><div class="brand-name">WedFlow</div><div class="brand-caption">Every detail, beautifully</div></div></div><div><span class="eyebrow" style="color:#ecd0c9">Administrator security</span><h1>Protect every privileged action.</h1><p>Set up an authenticator app before entering the administrator workspace.</p></div></section><section class="login-content"><div class="login-box"><div class="eyebrow">Multi-factor authentication</div><h2>Connect your authenticator</h2><p class="muted">Add this secret manually in your authenticator app, then enter the six-digit code it generates.</p><div class="alert"><strong>Setup secret</strong><p style="word-break:break-all">${e(enrollment.secret)}</p></div><p class="small muted">Authenticator URI: <span style="word-break:break-all">${e(enrollment.otpauthUri)}</span></p><form id="mfa-setup-form"><div class="field"><label for="mfa-setup-code">Six-digit authenticator code</label><input id="mfa-setup-code" name="code" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{6}" minlength="6" maxlength="6" required></div><div class="form-actions">${button("Enable MFA")}</div></form></div></section></div>`;
     form("mfa-setup-form",async values=>{
       const result=await api("/account/mfa/confirm",{method:"POST",body:values});
-      store.token=result.accessToken;
-      sessionStorage.setItem("wedflow_token",store.token);
+      persistTokens(result.accessToken,result.refreshToken);
       store.me=await api("/account/me");
       await loadWeddings();
       root.innerHTML = `<div class="login-page"><section class="login-content"><div class="login-box"><div class="eyebrow">MFA enabled</div><h2>Save your recovery codes</h2><p class="muted">Each code works once. Store these somewhere private and offline. They will not be shown again.</p><div class="alert" style="word-break:break-all">${result.recoveryCodes.map(e).join("<br>")}</div><button type="button" class="btn" id="continue-after-mfa">Continue to WedFlow</button></div></section></div>`;
@@ -262,8 +299,7 @@ async function registerOrLogin() {
       }
       throw error;
     }
-    store.token=login.accessToken;
-    sessionStorage.setItem("wedflow_token",store.token);
+    persistTokens(login.accessToken,login.refreshToken);
     if(login.mfaSetupRequired){location.hash="#/mfa-setup";return;}
     if(login.mfaRequired){location.hash="#/mfa-challenge";return;}
     store.me=await api("/account/me");
@@ -648,7 +684,7 @@ root.addEventListener("click",async ev=>{
     }
     if("logout" in action){
       try{await api("/auth/logout",{method:"POST"});}catch{ /* revoke local access even if network is down */ }
-      store.token="";store.me=null;store.weddings=[];store.geo=null;sessionStorage.removeItem("wedflow_token");sessionStorage.removeItem("wedflow_wedding");
+      clearSessionTokens();store.weddings=[];store.geo=null;sessionStorage.removeItem("wedflow_wedding");
       location.hash="#/login";await navigate();return;
     }
     if(action.choose){

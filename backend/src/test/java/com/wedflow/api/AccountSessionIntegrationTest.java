@@ -20,16 +20,36 @@ class AccountSessionIntegrationTest {
   @Autowired JdbcTemplate db;
   @Autowired PasswordEncoder encoder;
   @Autowired SessionTokenService tokens;
+  @Test void refreshRotationAndReplayRevokesTheWholeSessionFamily() {
+    UUID user=UUID.randomUUID();
+    String email="refresh-"+user+"@example.com";
+    db.update("INSERT INTO app_users(id,email,password_hash,role,email_verified_at) VALUES(?,?,?,'CUSTOMER',CURRENT_TIMESTAMP)",user,email,encoder.encode("Refresh-Test-Password-2026!"));
+    try {
+      var original=tokens.issueSession(user,15,14,false);
+      var rotated=tokens.rotate(original.refreshToken(),15,14);
+      assertNotNull(rotated);
+      assertNotEquals(original.refreshToken(),rotated.refreshToken());
+      assertNull(tokens.rotate(original.refreshToken(),15,14));
+      org.springframework.test.web.servlet.MvcResult response=mvc.perform(get("/api/v1/account/me")
+          .header("Authorization","Bearer "+rotated.accessToken())).andReturn();
+      assertEquals(401,response.getResponse().getStatus());
+    } finally {
+      db.update("DELETE FROM auth_refresh_tokens WHERE user_id=?",user);
+      db.update("DELETE FROM auth_tokens WHERE user_id=?",user);
+      db.update("DELETE FROM app_users WHERE id=?",user);
+    }
+  }
+
   @Test void usersCanRevokeTheirOwnSessionsButNotAnotherUsers()throws Exception{
     UUID user=UUID.randomUUID(),other=UUID.randomUUID();
     String email="session-"+user+"@example.com";
     db.update("INSERT INTO app_users(id,email,password_hash,role,email_verified_at) VALUES(?,?,?,'CUSTOMER',CURRENT_TIMESTAMP)",user,email,encoder.encode("Session-Test-Password-2026!"));
     db.update("INSERT INTO app_users(id,email,password_hash,role,email_verified_at) VALUES(?,?,?,'CUSTOMER',CURRENT_TIMESTAMP)",other,"session-"+other+"@example.com",encoder.encode("Session-Test-Password-2026!"));
     try{
-      var current=tokens.issue(user,"ACCESS",120,false);
-      var secondary=tokens.issue(user,"ACCESS",120,false);
-      var foreign=tokens.issue(other,"ACCESS",120,false);
-      UUID foreignId=db.queryForObject("SELECT id FROM auth_tokens WHERE token_hash=?",UUID.class,SecurityConfig.sha256(foreign.accessToken()));
+      var current=tokens.issueSession(user,15,14,false);
+      var secondary=tokens.issueSession(user,15,14,false);
+      var foreign=tokens.issueSession(other,15,14,false);
+      UUID foreignId=foreign.familyId();
       mvc.perform(get("/api/v1/account/sessions").header("Authorization","Bearer "+current.accessToken()))
           .andExpect(status().isOk()).andExpect(jsonPath("$.length()").value(2));
       mvc.perform(delete("/api/v1/account/sessions/"+foreignId).header("Authorization","Bearer "+current.accessToken()))

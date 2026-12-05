@@ -19,7 +19,7 @@ class AuthControllerSecurityTest {
     JdbcTemplate db = mock(JdbcTemplate.class);
     PasswordEncoder encoder = mock(PasswordEncoder.class);
     when(encoder.encode(anyString())).thenReturn("dummy-bcrypt-hash");
-    var controller = new AuthController(db, encoder, new LoginAttemptService(db), 120);
+    var controller = new AuthController(db, encoder, new LoginAttemptService(db), 15);
     var request = new AuthController.Credentials("user@example.com", "a".repeat(73));
 
     var error = assertThrows(ResponseStatusException.class, () -> controller.register(request));
@@ -39,7 +39,7 @@ class AuthControllerSecurityTest {
     doReturn(List.of()).when(db).query(startsWith("SELECT id,password_hash"),
         any(RowMapper.class), anyString());
     when(encoder.matches(anyString(), eq("dummy-bcrypt-hash"))).thenReturn(false);
-    var controller = new AuthController(db, encoder, new LoginAttemptService(db), 120);
+    var controller = new AuthController(db, encoder, new LoginAttemptService(db), 15);
     var request = new AuthController.Credentials("unknown@example.com", "long-enough-password");
     var servletRequest = new org.springframework.mock.web.MockHttpServletRequest();
     servletRequest.setAttribute("requestId", "auth-test");
@@ -60,6 +60,6 @@ class AuthControllerSecurityTest {
     assertThrows(IllegalStateException.class,
         () -> new AuthController(db, encoder, new LoginAttemptService(db), 1));
     assertThrows(IllegalStateException.class,
-        () -> new AuthController(db, encoder, new LoginAttemptService(db), 1441));
+        () -> new AuthController(db, encoder, new LoginAttemptService(db), 61));
   }
 }

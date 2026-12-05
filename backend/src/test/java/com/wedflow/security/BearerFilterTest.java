@@ -20,8 +20,8 @@ class BearerFilterTest {
   @AfterEach void clearContext(){SecurityContextHolder.clearContext();}
   private Object session(UUID tokenId,UUID user,String role,String kind,boolean mfa,Instant mfaAt,Instant last)throws Exception{
     Class<?> type=Class.forName("com.wedflow.security.SecurityConfig$SessionInfo");
-    Constructor<?> c=type.getDeclaredConstructor(UUID.class,UUID.class,String.class,String.class,boolean.class,Instant.class,Instant.class);
-    c.setAccessible(true);return c.newInstance(tokenId,user,role,kind,mfa,mfaAt,last);
+    Constructor<?> c=type.getDeclaredConstructor(UUID.class,UUID.class,UUID.class,String.class,String.class,boolean.class,Instant.class,Instant.class);
+    c.setAccessible(true);return c.newInstance(tokenId,user,UUID.randomUUID(),role,kind,mfa,mfaAt,last);
   }
   @Test void loadsCurrentRoleFromDatabaseAndClearsThreadContextAfterRequest()throws Exception{
     JdbcTemplate db=mock(JdbcTemplate.class);UUID user=UUID.randomUUID(),tokenId=UUID.randomUUID();String token="a".repeat(64);
