@@ -63,4 +63,4 @@ Manual CodeQL workflow: [Java and JavaScript security analysis](../.github/workf
 
 ## Refresh sessions
 
-Access tokens default to 15 minutes; refresh tokens default to 14 days sliding, with a 30-day family absolute ceiling and 30-minute inactivity expiry. Refresh tokens are opaque, hash-only at rest, rotate on every use, and are not accepted as bearer tokens. Reuse of a rotated token revokes the complete family and its access tokens. Configure WEDFLOW_REFRESH_TOKEN_TTL_DAYS (1–30).
+Access tokens default to 15 minutes; refresh tokens default to 14 days sliding, with a 30-day family absolute ceiling and 30-minute inactivity expiry. V18 forces reauthentication of legacy access tokens and refresh families are bound to the user's role at issuance. Refresh tokens are opaque, hash-only at rest, rotate on every use, and are not accepted as bearer tokens. Reuse of a rotated token revokes the complete family and its access tokens. Configure WEDFLOW_REFRESH_TOKEN_TTL_DAYS (1–30).

@@ -39,7 +39,7 @@ BuildPro's current backend CI uses PostgreSQL 17 Alpine, Java 21 and Maven. The 
 
 - BCrypt password input is limited to 72 UTF-8 bytes to avoid bcrypt prefix truncation collisions; minimum 12 characters remains.
 - Login performs a dummy bcrypt comparison for unknown accounts to reduce account-enumeration timing differences.
-- Access tokens expire after 120 minutes by default (`WEDFLOW_ACCESS_TOKEN_TTL_MINUTES`, bounded to 5–1440 minutes).
+- Access tokens expire after 15 minutes by default (`WEDFLOW_ACCESS_TOKEN_TTL_MINUTES`, bounded to 5–60 minutes). Opaque refresh tokens rotate on every use, have a 14-day sliding expiry, a 30-day family ceiling and a 30-minute inactivity expiry.
 - Request body limit is 1 MiB, including chunked requests; request headers are capped at 16 KiB.
 - Security-relevant events include login success/failure, rate-limit events, invalid bearer tokens and authorization denials. API telemetry records method, normalized route, status, duration and request/correlation IDs, not request bodies or query strings.
 - Frontend CSP no longer permits arbitrary HTTPS image/API destinations by default. Production API origin must be added explicitly to `connect-src`.
@@ -47,7 +47,7 @@ BuildPro's current backend CI uses PostgreSQL 17 Alpine, Java 21 and Maven. The 
 
 ## BuildPro controls intentionally not copied blindly
 
-1. **JWT:** WedFlow's opaque token design is retained because it supports immediate database revocation without introducing JWT key rotation and refresh-token complexity.
+1. **JWT:** WedFlow retains opaque database-backed access and refresh credentials; refresh-token rotation and replay-family revocation are implemented without JWT signing-key rotation.
 2. **ClamAV:** recent BuildPro verification reported negative scanner regression cases, but WedFlow currently has no user document/file-upload endpoint. Malware scanning is therefore not applicable until uploads are introduced; any future upload must be quarantined, type/size checked and scanned before use.
 3. **Automatic CI:** BuildPro runs backend CI on pushes/PRs. WedFlow remains manual-only because the project owner has requested reduced CI-minute usage. The manual workflow still runs real PostgreSQL/Flyway, Maven tests and JaCoCo.
 4. **Mobile controls:** this repository contains a static web application, not a native Android/iOS application; mobile-specific device security controls are out of scope here.
@@ -55,7 +55,7 @@ BuildPro's current backend CI uses PostgreSQL 17 Alpine, Java 21 and Maven. The 
 ## Remaining gaps — do not call these complete
 
 - Email address verification and privileged MFA/step-up authentication are not implemented.
-- There is no refresh-token flow; access-token expiry requires re-login.
+- Refresh credentials are hash-only and rotated on every use. Reuse of an old refresh token revokes the family and its access tokens.
 - The existing per-email failed-login lock can be abused to temporarily lock a victim's account; pair it with operational monitoring and review a progressive-delay policy.
 - Rate limiting currently covers authentication and recovery endpoints, not all business APIs.
 - Audit persistence is best-effort after request completion, not tamper-evident or transactionally guaranteed.

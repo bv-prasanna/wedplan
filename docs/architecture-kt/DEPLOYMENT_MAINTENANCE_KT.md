@@ -204,3 +204,6 @@ The browser Content-Security-Policy intentionally restricts connect-src to same-
 - Logout revokes the current family; revoke-others and logout-all invalidate their corresponding families. Password reset revokes all access and refresh credentials.
 - A refresh token is not an API bearer token. The frontend sends it only in the refresh request body and serializes refresh attempts within a tab.
 - Browser storage is sessionStorage and remains JavaScript-readable. Strong CSP/XSS controls reduce but do not eliminate token theft risk; an HttpOnly-cookie/CSRF design remains a separate future architecture decision.
+
+
+V18 forces existing pre-family access tokens to reauthenticate. After the migration, verify all active users sign in again and that their new sessions appear in GET /api/v1/account/sessions. Refresh rows are bound to the role at issuance; a role change invalidates the family on the next refresh.

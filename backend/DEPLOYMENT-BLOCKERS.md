@@ -73,3 +73,7 @@ Vendor settlement/payouts, quote versioning, planner collaboration, guest seatin
 - [ ] Verify logout, logout-all, password reset, session revocation and revoke-others also revoke refresh credentials.
 - [ ] Verify admin refresh requires verified email and active TOTP enrollment, preserves admin authority, and does not reset the separate 10-minute refund step-up timestamp.
 - [ ] Browser UAT must cover a lost refresh response, concurrent requests and multi-tab behavior before production.
+
+
+- V18 forces pre-existing access tokens without a refresh family to reauthenticate; plan the user communication and support window.
+- Refresh families are role-bound; changing an account role invalidates the family at its next refresh.

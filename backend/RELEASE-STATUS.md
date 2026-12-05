@@ -62,3 +62,6 @@ Run the manual workflow against PostgreSQL 16, retain Surefire/JaCoCo/Node repor
 ## Rotating refresh sessions
 
 Opaque access tokens now expire after 15 minutes by default. A separate 256-bit refresh token is stored hash-only and rotated on each refresh; the family has a 14-day sliding refresh expiry, 30-minute idle expiry and 30-day absolute ceiling. Reuse of a rotated token revokes the complete family and its access tokens. Refresh credentials are never accepted as API bearer tokens. The browser keeps both tokens in per-tab sessionStorage; this remains JavaScript-readable and is a documented XSS residual risk.
+
+
+V18 adds role-bound rotating refresh sessions. Existing access tokens with no family are revoked during migration and users must authenticate again. Full Java/PostgreSQL and browser verification is still pending.
