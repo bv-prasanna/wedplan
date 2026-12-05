@@ -19,9 +19,9 @@ This document compares source controls, test patterns and CI configuration. It d
 | Security unit tests | `AuthRateLimitFilterTest`, `AuthorizationServiceTest`, `JwtServiceTest`, `GlobalExceptionHandlerTest`, `CorrelationIdFilterTest` |
 | Integration test environment | Backend CI starts real PostgreSQL, runs Flyway and `mvn clean verify`; it does not replace PostgreSQL with H2 |
 | Web validation | Separate web CI includes TypeScript checks, production build and Playwright browser smoke tests |
-| Recovery | `AccountRecoveryService` verifies a one-time OTP and revokes active refresh tokens on password reset |
+| Recovery | `AccountRecoveryService` uses the `OtpService` abstraction (Fast2SMS provider) and revokes active refresh tokens on password reset |
 
-BuildPro's current backend CI uses PostgreSQL 17 Alpine, Java 21 and Maven. The current repository also has a separate web CI workflow.
+BuildPro's current backend CI uses PostgreSQL 17 Alpine, Java 21 and Maven. The current repository also has a separate web CI workflow. Its SMS OTP is used for account recovery; it is not by itself a general MFA/step-up challenge for every administrator action.
 
 ## What WedFlow now adopts
 
