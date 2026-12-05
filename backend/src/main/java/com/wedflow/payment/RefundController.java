@@ -5,6 +5,7 @@ import jakarta.validation.Valid;
 import jakarta.validation.constraints.*;
 import org.springframework.http.HttpStatus;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.server.ResponseStatusException;
@@ -18,6 +19,7 @@ import java.util.UUID;
  * refund amounts. Submission reserves a refund locally; a separate worker
  * submits the provider request after the database transaction has committed.
  */
+@PreAuthorize("hasAnyRole('ADMIN','SUPER_ADMIN')")
 @RestController
 @RequestMapping("/api/v1/weddings/{weddingId}/refunds")
 public class RefundController {
