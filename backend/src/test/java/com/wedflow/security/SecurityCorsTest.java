@@ -16,4 +16,12 @@ class SecurityCorsTest {
    assertTrue(cors.getExposedHeaders().contains("X-Correlation-ID"));
    assertTrue(cors.getExposedHeaders().contains("Retry-After"));
  }
+ @Test void wildcardOriginIsRejected(){assertThrows(IllegalStateException.class,()->config.corsConfigurationSource("*"));}
+ @Test void insecureRemoteOriginIsRejected(){assertThrows(IllegalStateException.class,()->config.corsConfigurationSource("http://wedflow.example"));}
+ @Test void localhostHttpIsAllowedOnlyForDevelopment(){
+   CorsConfiguration cors=config.corsConfigurationSource("http://localhost:4173")
+     .getCorsConfiguration(new org.springframework.mock.web.MockHttpServletRequest("GET","/api/v1/weddings"));
+   assertEquals("http://localhost:4173",cors.checkOrigin("http://localhost:4173"));
+ }
 }
+
