@@ -1,37 +1,46 @@
-# WedFlow — release status (10 November 2026)
+# WedFlow — release status (5 December 2026)
 
-**Current release decision: NOT UAT-CERTIFIED / NOT PRODUCTION-READY.**
+**Release decision: NOT UAT-CERTIFIED / NOT PRODUCTION-READY.**
 
-## Source committed
+## Security and application source committed on this review branch
 
-- Static responsive customer, vendor, and administrator web application in `web/`, with core wedding management, vendor search, quotes, bookings, payments and refund decision console.
-- Java 21 Spring Boot API with bcrypt, hashed bearer tokens, login throttling, strict owner/role access, protected approvals, safe structured error codes and request telemetry.
-- One-time `SUPER_ADMIN` bootstrap via controlled env-only secrets; no public role elevation.
-- Razorpay orders and signed webhooks, admin-only queued refund workflow with deduction/reason/request dedupe, a worker that does not auto-retry ambiguous provider outcomes, and reconciliation statuses.
-- In-app notifications and a recoverable, bounded email outbox (Brevo); SMS not operational.
-- Audit metadata, request ID/status/latency, optional consent-based client-report GPS; immutable/tamper-proof compliance audit still requires further design.
-- **Flyway V1–V12** and updated architecture, deployment, ER, schema dictionary, migration script, support/maintenance and customer KT plans.
-- Manual-only GitHub Actions workflow for web/Node and Java/JUnit/JaCoCo.
+- Java 21 Spring Boot API with stateless opaque bearer tokens, SHA-256 token hashes, BCrypt cost 12, 72-byte UTF-8 password ceiling, dummy bcrypt check and configurable 120-minute token lifetime.
+- Persistent PostgreSQL per-client authentication rate limiting, explicit trusted-proxy parsing, email login attempt throttling and cleanup.
+- One-time password recovery using a 256-bit random token, hash-only database persistence, 20-minute expiry, per-email and per-IP throttling, generic response, bounded async email dispatch and session revocation.
+- Database-loaded role authorities, method security and explicit administrator/finance annotations, in addition to SQL ownership checks.
+- Request body 1 MiB limit (including chunked bodies), 16 KiB request-header limit, safe 413 and problem responses, request/correlation IDs, API telemetry and security event logs.
+- Exact CORS allowlist, static CSP/HSTS/browser headers, Actuator health/info only and hidden health details.
+- Razorpay order/webhook/refund controls, payment event idempotency and reconciliation workflow; no live provider test is claimed.
+- Flyway V1–V14, security comparison with BuildPro, ASVS remediation matrix, security test matrix, SECURITY.md, Dependabot configuration and updated deployment/KT documents.
 
-## Source vs evidence distinction
+## Source versus execution evidence
 
 | Gate | Current evidence |
 |---|---|
-| Code committed to GitHub | Yes; verify actual release SHA in GitHub |
-| Web JS source syntax/utility assertions | Source-level checks performed; run full Node suite on release SHA |
-| Java 21 Maven build/JUnit/JaCoCo | Not verified |
-| PostgreSQL Flyway V1–V12 application | Not verified |
-| Razorpay live or sandbox webhook/refund integration | Not verified |
-| Frontend browser/device visual accessibility UAT | Not verified |
-| Backup restoration / zero-loss reconciliation | Not verified |
-| Production deployment / customer acceptance | Not verified |
+| Security changes on review branch | Yes; verify current branch head SHA |
+| Web JavaScript syntax / unit tests | Not executed in this environment after latest edits |
+| Java 21 Maven compile / JUnit | Not executed |
+| PostgreSQL 16 Flyway V1–V14 and integration tests | Not executed |
+| JaCoCo coverage | Not measured |
+| Brevo password reset email delivery | Not verified |
+| Browser CSP/CORS/accessibility and recovery UX | Not verified |
+| Razorpay sandbox checkout/refund/webhook | Not verified |
+| TLS/proxy/secrets/backup/restore configuration | Not verified |
+| SAST/DAST/SCA/penetration test | Not executed |
+
+## Remaining security blockers
+
+Email verification, admin/finance MFA or step-up, refresh-token rotation, global API rate limiting, tamper-evident audit, external security scanning, penetration testing and production environment validation. Per-email failed-login lockout can be abused to temporarily lock a target account and needs operational monitoring/review. Frontend API origin must be added to CSP connect-src before deployment.
 
 ## Functional blockers
 
-Email/account verification and password reset, staff MFA, robust vendor settlement/payouts, planner collaborators and staff permissions, itemized quote versions, guest seating/dietary planning, advanced analytics/support and full provider/notification reliability. Payment order creation still needs stronger provider reconciliation; refund PROCESSING/REQUIRES_RECONCILIATION requires external verification and staff action. Do not advertise automatic final refunds or payouts.
+Vendor settlements/payouts, planner collaborators, itemized quote versions, guest seating/dietary workflows, support/disputes and advanced analytics remain incomplete. Razorpay order/refund reconciliation needs sandbox and finance UAT. SMS is not implemented.
 
-## Deployment and operations
+## Required verification
 
-Run `mvn -B -f backend/pom.xml clean verify`, `cd web && npm run verify` and migration validation on a disposable PostgreSQL instance. Do not apply migrations to production without signed backup/restore evidence. Only UAT against a verified Razorpay test merchant can establish financial state correctness.
+    cd web && npm run verify && cd ..
+    mvn -B -f backend/pom.xml clean verify
 
-[Architecture and flow](../docs/architecture-kt/SYSTEM_ARCHITECTURE.md) · [Deployment](../docs/architecture-kt/DEPLOYMENT_TOPOLOGIES.md) · [ER](../docs/architecture-kt/ER_FULL_DOMAIN.md) · [SQL catalogue](../docs/architecture-kt/SCHEMA_INDEX.md) · [Migration script](../docs/architecture-kt/migrate-safe.sh) · [Maintenance and KT](../docs/architecture-kt/DEPLOYMENT_MAINTENANCE_KT.md) · [UAT](../docs/SCREEN-BY-SCREEN-UAT-2026-11-10.md).
+Run the manual workflow against PostgreSQL 16, retain Surefire/JaCoCo/Node reports and inspect migration history at the release SHA. Do not deploy without a tested backup/restore and signed UAT.
+
+[Security baseline](../docs/architecture-kt/SECURITY-BASELINE-BUILDPRO.md) · [Security matrix](../docs/architecture-kt/SECURITY-REMEDIATION-MATRIX.md) · [Security tests](../docs/architecture-kt/SECURITY-TEST-MATRIX.md) · [Architecture](../docs/architecture-kt/SYSTEM_ARCHITECTURE.md) · [Deployment](../docs/architecture-kt/DEPLOYMENT_TOPOLOGIES.md) · [ER](../docs/architecture-kt/ER_FULL_DOMAIN.md) · [Schema](../docs/architecture-kt/SCHEMA_INDEX.md) · [Maintenance/KT](../docs/architecture-kt/DEPLOYMENT_MAINTENANCE_KT.md).
