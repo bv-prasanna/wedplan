@@ -88,6 +88,28 @@ class PasswordRecoveryServiceTest {
   }
 
   @Test
+  void replayedResetCodeIsRejectedAfterFirstSuccessfulUse() {
+    JdbcTemplate db = mock(JdbcTemplate.class);
+    PasswordEncoder encoder = mock(PasswordEncoder.class);
+    UUID user = UUID.randomUUID();
+    String token = "d".repeat(64);
+    String password = "New-Wedding-Password-2026!";
+    doReturn(List.of(user), List.of()).when(db).query(contains("SELECT user_id FROM auth_action_tokens"),
+        any(RowMapper.class), eq(SecurityConfig.sha256(token)));
+    when(encoder.encode(password)).thenReturn("bcrypt-hash");
+    when(db.queryForObject(eq("SELECT email FROM app_users WHERE id=?"), eq(String.class), eq(user)))
+        .thenReturn("member@example.com");
+    var service = new PasswordRecoveryService(db, encoder, mock(PasswordRecoveryEmailDispatcher.class));
+
+    service.reset(token, password);
+    var replay = assertThrows(ResponseStatusException.class, () -> service.reset(token, password));
+
+    assertEquals(400, replay.getStatusCode().value());
+    verify(db, times(2)).query(contains("used_at IS NULL"), any(RowMapper.class), eq(SecurityConfig.sha256(token)));
+    verify(db, times(1)).update("DELETE FROM auth_tokens WHERE user_id=?", user);
+  }
+
+  @Test
   void expiredOrMalformedTokenFailsWithoutChangingPassword() {
     JdbcTemplate db = mock(JdbcTemplate.class);
     PasswordEncoder encoder = mock(PasswordEncoder.class);
