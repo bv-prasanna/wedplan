@@ -164,7 +164,7 @@ public class AuthController {
     if(authorization==null||!authorization.startsWith("Bearer "))
       throw new ResponseStatusException(HttpStatus.UNAUTHORIZED);
     UUID user=SecurityConfig.currentUser(),family=SecurityConfig.currentFamilyId();
-    db.update("UPDATE auth_tokens SET revoked_at=CURRENT_TIMESTAMP WHERE user_id=? AND family_id=?",user,family);
+    db.update("UPDATE auth_tokens SET revoked_at=CURRENT_TIMESTAMP WHERE user_id=? AND (family_id=? OR token_kind IN ('MFA_SETUP','MFA_CHALLENGE'))",user,family);
     db.update("UPDATE auth_refresh_tokens SET revoked_at=CURRENT_TIMESTAMP WHERE user_id=? AND family_id=? AND revoked_at IS NULL",user,family);
   }
 }

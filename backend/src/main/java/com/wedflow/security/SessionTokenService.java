@@ -17,7 +17,7 @@ import java.util.UUID;
 public class SessionTokenService {
   public record IssuedToken(String accessToken,long expiresInSeconds){}
   public record IssuedSession(UUID familyId,String accessToken,String refreshToken,long expiresInSeconds){}
-  private record RefreshRow(UUID id,UUID userId,UUID familyId,Timestamp expiresAt,Timestamp familyExpiresAt,
+  private record RefreshRow(UUID id,UUID userId,UUID familyId,String issuedRole,Timestamp expiresAt,Timestamp familyExpiresAt,
       Timestamp lastUsedAt,Timestamp rotatedAt,Timestamp revokedAt){}
   private record UserState(String role,Timestamp emailVerifiedAt,boolean mfaEnabled){}
   private final JdbcTemplate db;
@@ -41,10 +41,13 @@ public class SessionTokenService {
   public IssuedSession issueSession(UUID userId,long accessTtlMinutes,int refreshTtlDays,boolean mfaVerified){
     validateTtls(accessTtlMinutes,refreshTtlDays);
     Instant now=Instant.now().truncatedTo(ChronoUnit.MICROS);
+    String role=db.queryForObject("SELECT role FROM app_users WHERE id=?",String.class,userId);
+    boolean administrator="ADMIN".equals(role)||"SUPER_ADMIN".equals(role);
+    if(administrator!=mfaVerified)throw new IllegalArgumentException("Privileged session issuance requires completed MFA");
     UUID family=UUID.randomUUID();
     Instant familyExpires=now.plus(Duration.ofDays(30));
     String access=createAccess(userId,family,accessTtlMinutes,mfaVerified,now);
-    String refresh=createRefresh(userId,family,refreshTtlDays,familyExpires,now);
+    String refresh=createRefresh(userId,family,role,refreshTtlDays,familyExpires,now);
     return new IssuedSession(family,access,refresh,Duration.ofMinutes(accessTtlMinutes).toSeconds());
   }
 
@@ -55,10 +58,10 @@ public class SessionTokenService {
     validateTtls(accessTtlMinutes,refreshTtlDays);
     if(presentedRefreshToken==null||!presentedRefreshToken.matches("[0-9a-f]{64}"))return null;
     List<RefreshRow> rows=db.query("""
-        SELECT id,user_id,family_id,expires_at,family_expires_at,last_used_at,rotated_at,revoked_at
+        SELECT id,user_id,family_id,issued_role,expires_at,family_expires_at,last_used_at,rotated_at,revoked_at
         FROM auth_refresh_tokens WHERE token_hash=? FOR UPDATE
         """,(rs,n)->new RefreshRow(rs.getObject("id",UUID.class),rs.getObject("user_id",UUID.class),
-            rs.getObject("family_id",UUID.class),rs.getTimestamp("expires_at"),rs.getTimestamp("family_expires_at"),
+            rs.getObject("family_id",UUID.class),rs.getString("issued_role"),rs.getTimestamp("expires_at"),rs.getTimestamp("family_expires_at"),
             rs.getTimestamp("last_used_at"),rs.getTimestamp("rotated_at"),rs.getTimestamp("revoked_at")),
         SecurityConfig.sha256(presentedRefreshToken));
     if(rows.isEmpty())return null;
@@ -81,7 +84,7 @@ public class SessionTokenService {
     }
     UserState user=users.get(0);
     boolean admin="ADMIN".equals(user.role())||"SUPER_ADMIN".equals(user.role());
-    if(admin&&!user.mfaEnabled()){revokeFamily(row.familyId());return null;}
+    if(!user.role().equals(row.issuedRole())||(admin&&!user.mfaEnabled())){revokeFamily(row.familyId());return null;}
     UUID replacementId=UUID.randomUUID();
     int rotated=db.update("""
         UPDATE auth_refresh_tokens SET rotated_at=CURRENT_TIMESTAMP,last_used_at=CURRENT_TIMESTAMP,replaced_by=?
@@ -90,8 +93,7 @@ public class SessionTokenService {
     if(rotated!=1){revokeFamily(row.familyId());return null;}
     db.update("UPDATE auth_tokens SET revoked_at=CURRENT_TIMESTAMP WHERE family_id=? AND token_kind='ACCESS' AND revoked_at IS NULL",row.familyId());
     String access=createAccess(row.userId(),row.familyId(),accessTtlMinutes,admin,now);
-    String refresh=createRefreshWithId(replacementId,row.userId(),row.familyId(),refreshTtlDays,
-        row.familyExpiresAt().toInstant(),now);
+    String refresh=createRefreshWithId(replacementId,row.userId(),row.familyId(),refreshTtlDays,row.issuedRole(),row.familyExpiresAt().toInstant(),now);
     return new IssuedSession(row.familyId(),access,refresh,Duration.ofMinutes(accessTtlMinutes).toSeconds());
   }
 
@@ -113,19 +115,18 @@ public class SessionTokenService {
     return token;
   }
 
-  private String createRefresh(UUID userId,UUID family,int ttlDays,Instant familyExpires,Instant now){
-    return createRefreshWithId(UUID.randomUUID(),userId,family,ttlDays,familyExpires,now);
+  private String createRefresh(UUID userId,UUID family,String role,int ttlDays,Instant familyExpires,Instant now){
+    return createRefreshWithId(UUID.randomUUID(),userId,family,ttlDays,role,familyExpires,now);
   }
 
-  private String createRefreshWithId(UUID id,UUID userId,UUID family,int ttlDays,Instant familyExpires,Instant now){
+  private String createRefreshWithId(UUID id,UUID userId,UUID family,int ttlDays,String role,Instant familyExpires,Instant now){
     String token=randomToken();
     Instant expiry=now.plus(Duration.ofDays(ttlDays)).isBefore(familyExpires)
         ?now.plus(Duration.ofDays(ttlDays)):familyExpires;
     db.update("""
-        INSERT INTO auth_refresh_tokens(id,user_id,family_id,token_hash,created_at,last_used_at,expires_at,family_expires_at)
-        VALUES(?,?,?,?,?,?,?,?)
-        """,id,userId,family,SecurityConfig.sha256(token),Timestamp.from(now),Timestamp.from(now),
-        Timestamp.from(expiry),Timestamp.from(familyExpires));
+        INSERT INTO auth_refresh_tokens(id,user_id,family_id,issued_role,token_hash,created_at,last_used_at,expires_at,family_expires_at)
+        VALUES(?,?,?,?,?,?,?,?,?)
+        """,id,userId,family,role,SecurityConfig.sha256(token),Timestamp.from(now),Timestamp.from(now),Timestamp.from(expiry),Timestamp.from(familyExpires));
     return token;
   }
 

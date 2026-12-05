@@ -41,7 +41,7 @@ public class AccountController {
   public void revokeOtherSessions(){
     UUID user=SecurityConfig.currentUser(),family=SecurityConfig.currentFamilyId();
     db.update("UPDATE auth_refresh_tokens SET revoked_at=CURRENT_TIMESTAMP WHERE user_id=? AND family_id<>? AND revoked_at IS NULL",user,family);
-    db.update("UPDATE auth_tokens SET revoked_at=CURRENT_TIMESTAMP WHERE user_id=? AND family_id<>? AND revoked_at IS NULL",user,family);
+    db.update("UPDATE auth_tokens SET revoked_at=CURRENT_TIMESTAMP WHERE user_id=? AND (family_id<>? OR token_kind IN ('MFA_SETUP','MFA_CHALLENGE')) AND revoked_at IS NULL",user,family);
   }
   @PostMapping("/logout-all") @ResponseStatus(HttpStatus.NO_CONTENT) @Transactional
   public void logoutAll(){
