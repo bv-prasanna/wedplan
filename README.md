@@ -14,14 +14,31 @@ A wedding-planning platform for couples, service vendors and administrators.
 
 ## Local development
 
-Prerequisites: Java 21, Maven 3.9+, PostgreSQL and Python 3 or any static web server.
+Prerequisites: Java 21, Maven 3.9+, Docker Desktop (for the isolated local database) and Python 3 or any static web server.
 
-1. Create a PostgreSQL database `wedflow`. Set `DATABASE_URL` to the JDBC URL and `DATABASE_USERNAME`/`DATABASE_PASSWORD` for an app-specific database user.
-2. Set `WEDFLOW_ALLOWED_ORIGINS=http://localhost:4173` on the backend. Supply provider keys only through runtime environment, never in browser code.
-3. Run the backend from `backend/`: `mvn spring-boot:run`. Spring Boot listens on **8092** by default; override only with `SERVER_PORT` if needed.
-4. `web/config.js` points to `http://localhost:8092` for local development. Do not use ports 8080 or 8081 for WedPlan.
-5. Run `python -m http.server 4173 --directory web` from the repo root and open http://localhost:4173.
-6. Run `cd web && npm run verify` for the dependency-free JS syntax/unit suite, and `cd backend && mvn -B clean verify` for Java tests and JaCoCo.
+1. WedPlan uses its own PostgreSQL database and Docker volume. The default host port is **5435**; the existing PlayNexa PostgreSQL on 5432 is not shared or modified. Confirm 5435 is free before creating the container.
+2. In PowerShell, create a strong unique database password and start the isolated database:
+   ```powershell
+   $env:WEDFLOW_DB_PASSWORD = Read-Host "Strong unique WedPlan database password"
+   docker run -d --name wedplan-postgres --restart unless-stopped `
+     -e POSTGRES_DB=wedflow -e POSTGRES_USER=wedflow `
+     -e POSTGRES_PASSWORD="$env:WEDFLOW_DB_PASSWORD" `
+     -p 127.0.0.1:5435:5432 -v wedplan_postgres_data:/var/lib/postgresql/data `
+     postgres:17-alpine
+   ```
+   If a container named `wedplan-postgres` already exists, inspect and recover it rather than deleting it or its volume.
+3. Set backend runtime configuration in the same PowerShell session:
+   ```powershell
+   $env:SERVER_PORT = "8092"
+   $env:DATABASE_URL = "jdbc:postgresql://localhost:5435/wedflow"
+   $env:DATABASE_USERNAME = "wedflow"
+   $env:DATABASE_PASSWORD = $env:WEDFLOW_DB_PASSWORD
+   $env:WEDFLOW_ALLOWED_ORIGINS = "http://localhost:4173"
+   ```
+4. Run the backend from `backend/`: `mvn spring-boot:run`. Spring Boot listens on **8092** by default.
+5. `web/config.js` points to `http://localhost:8092` for local development. Do not use ports 8080 or 8081 for WedPlan.
+6. Run `python -m http.server 4173 --directory web` from the repo root and open http://localhost:4173.
+7. Run `cd web && npm run verify` for the dependency-free JS syntax/unit suite, and `cd backend && mvn -B clean verify` for Java tests and JaCoCo.
 
 ## Web features
 
