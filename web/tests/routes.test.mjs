@@ -31,12 +31,12 @@ test("responsive and accessible outer shell exists",()=>{
  assert.match(styles,/:focus-visible/);
 });
 test("static CSP forbids inline scripts and framing",()=>{
- const scriptDirective = headers.match(/(?:^|;)\\s*script-src\\s+([^;]+)/)?.[1] ?? "";
+ const scriptDirective = headers.match(/(?:^|;)\s*script-src\s+([^;]+)/)?.[1] ?? "";
  assert.ok(scriptDirective, "Missing script-src directive");
- assert.match(scriptDirective, /(?:^|\\s)'self'(?:\\s|$)/);
- assert.doesNotMatch(scriptDirective, /(?:^|\\s)'unsafe-inline'(?:\\s|$)/);
+ assert.match(scriptDirective, /(?:^|\s)'self'(?:\s|$)/);
+ assert.doesNotMatch(scriptDirective, /(?:^|\s)'unsafe-inline'(?:\s|$)/);
  assert.match(headers,/frame-ancestors 'none'/);
-});;
+});
 test("mutations send location only when there is short-lived consent",()=>{
  assert.match(app,/method !== "GET" && store.geo/);
  assert.match(app,/Date\.now\(\) - store.geo.at < 300000/);
